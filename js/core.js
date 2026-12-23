@@ -17,7 +17,7 @@ const uid = p => p + '-' + Date.now().toString(36) + (seq++).toString(36) + Math
 const TYPES = {
   brief: 'Project brief', std: 'Curriculum mapping', ref: 'Reference', story: 'Story outline', char: 'Character',
   scene: 'Scene', art: 'Illustration', line: 'English dialogue', tr: 'Mandarin translation', ven: 'English voice', vzh: 'Mandarin voice',
-  sub: 'Subtitle', word: 'Vocabulary', gram: 'Grammar point', q: 'Question', panel: 'Comic panels', mus: 'Music and sound', clip: 'Animated scene', plan: 'Lesson plan', note: 'Teacher notes'
+  sub: 'Subtitle', word: 'Vocabulary', gram: 'Grammar point', q: 'Question', panel: 'Comic panels', mus: 'Music and sound', clip: 'Animated scene', plan: 'Lesson plan', note: 'Teacher notes', guide: 'Writing guide'
 };
 // parts of a node that others may be built from
 const PART = {
@@ -96,7 +96,7 @@ const CALM = new Set(['', 'idle', 'walk', 'think', 'wave', 'point', 'hips', 'shr
 const FEEL = [[/\b(sorry|apologi[sz]e|my (mistake|fault)|forgive)\b/, 'sad', 'sorry'], [/\b(ha ha|haha|funny|joke)\b/, 'laugh', ''], [/\b(we won|we did it|hooray|champions?!|well done|awesome|amazing|fantastic|yes!)/, 'laugh', 'cheer'], [/\b(stop|wrong|liar|how dare|never|leave (him|her|me|us)|not (true|fair))\b.*!/, 'angry', 'point'], [/\b(oh no|gone|vanished|disappeared|help|ouch|impossible)\b/, 'surprised', ''], [/\b(afraid|scared|worried|nervous|trouble|miss (him|her|them|home))\b/, 'worried', ''], [/^(hello|hi|good morning|welcome|goodbye|bye|see you)\b/, 'happy', 'wave'], [/^(look|there|over there|this way|follow me)\b/, '', 'point'], [/\b(thank|thanks|great|good idea|glad|happy|friend)\b/, 'happy', '']];
 function feel(l, base) { base = base || {}; const t = String(l.en || '').toLowerCase(), B = base.expr || 'neutral', still = ['neutral', 'happy', 'think'].includes(B); let e = '', p = ''; const f = FEEL.find(x => x[0].test(t)); if (l.kind === 'thought') { e = f && f[1] || (still ? 'think' : ''); p = 'think'; } else if (f) { e = f[1]; p = f[2]; } else if (/\?\s*$/.test(t)) { e = still ? 'think' : ''; p = /^(why|how|what|who|where)\b/.test(t) ? 'shrug' : ''; } else if (/!\s*$/.test(t) && B === 'neutral') e = 'happy';
   return { expr: l.expr || e || B, pose: l.pose || (p && CALM.has(base.pose || '') ? p : base.pose || 'idle') }; }
-const DOWN = new Set(['sad', 'worried', 'angry']), REACT = { angry: 'worried', surprised: 'surprised', laugh: 'happy', sad: 'worried', worried: 'think', happy: 'happy' }, HITS = { punch: 'POW!', kick: 'WHAM!', block: 'CLANG!', power: 'WHOOSH!', fall: 'THUD!' };
+const DOWN = new Set(['sad', 'worried', 'angry']), REACT = { angry: 'worried', surprised: 'surprised', laugh: 'happy', sad: 'worried', worried: 'think', happy: 'happy' }, HITS = { punch: 'POW!', kick: 'WHAM!', block: 'CLANG!', power: 'WHOOSH!', fall: 'THUD!' }, MOVES = Object.assign({ walk: 'TAP TAP!', cheer: 'HOORAY!' }, HITS);
 /* Comic panels. short: up to two bubbles in a panel. auto: an opening view, one speaker at a time, faces that react, and action beats. long: a reaction after almost every line. */
 function frames(G, sid, cut) {
   const out = [], bub = l => { const t = trOf(G, l.id); return { line: l.id, who: l.d.who, kind: l.d.kind, en: l.d.en, zh: t ? t.d.zh : '' }; }, L = lineIds(G, sid);
@@ -106,7 +106,8 @@ function frames(G, sid, cut) {
   let i = 0; if (L[0] && L[0].d.kind === 'narration') { one({ k: 'wide' }, L[0]); i = 1; } else out.push({ k: 'wide', cap: (s && (s.d.loc || s.d.title)) || '', b: [] });
   for (; i < L.length; i++) { const l = L[i], n = L[i + 1], c = base(l.d.who);
     if (l.d.kind === 'narration') { one({ k: 'wide' }, l); continue; }
-    if (c && HITS[c.pose] && !hit[c.id] && acts < 2) { hit[c.id] = 1; acts++; out.push({ k: 'act', who: c.id, sfx: HITS[c.pose], b: [] }); }
+    const mv = cut === 'long' && c && MOVES[l.d.pose] ? l.d.pose : c && HITS[c.pose] && !hit[c.id] ? c.pose : '';
+    if (mv && !hit[c.id + mv] && acts < (cut === 'long' ? 3 : 2)) { hit[c.id] = hit[c.id + mv] = 1; acts++; out.push(Object.assign({ k: 'act', who: c.id, sfx: MOVES[mv], b: [] }, mv === c.pose ? {} : { po: { [c.id]: mv } })); }
     if (cut !== 'long' && n && l.d.kind === 'speech' && n.d.kind === 'speech' && c && base(n.d.who) && l.d.who !== n.d.who && len(l) <= 6 && len(n) <= 6) { one({ k: 'two' }, l, n); i++; continue; }
     const f = one({ k: c && len(l) <= 14 && (l.d.kind === 'thought' || /!/.test(l.d.en) || out.length % 2) ? 'close' : 'solo' }, l), mood = c ? f.ex[l.d.who] : '', o = cast.find(x => x.id !== l.d.who && (!n || x.id !== n.d.who)) || cast.find(x => x.id !== l.d.who);
     if (o && c && l.d.kind === 'speech' && faces < maxFace && !HITS[o.pose] && (cut === 'long' ? n : /!/.test(l.d.en) && REACT[mood])) { faces++; out.push({ k: 'react', who: o.id, b: [], ex: { [o.id]: DOWN.has(o.expr) ? o.expr : REACT[mood] || 'think' } }); } }
@@ -168,7 +169,7 @@ function complete(G, want, by) {
 /* Turn a script (from Claude, or a sample) into assets. */
 function fromScript(G, sc, opt) {
   const o = opt || {}, by = o.by || 'ai', st = by === 'ai' ? 'suggested' : 'draft', src = o.sources || [];
-  const story = G.put({ type: 'story', by, st, d: { title: sc.title, titleZh: sc.titleZh || '', synopsis: sc.synopsis || '', moral: sc.moral || '', next: sc.next || [], chapter: sc.chapter || 1 }, deps: src.map(i => G.dep(i, null)) });
+  const story = G.put({ type: 'story', by, st, d: { title: sc.title, titleZh: sc.titleZh || '', synopsis: sc.synopsis || '', moral: sc.moral || '', moralZh: sc.moralZh || '', source: sc.source || '', next: sc.next || [], chapter: sc.chapter || 1 }, deps: src.map(i => G.dep(i, null)) });
   const map = [];
   (sc.scenes || []).forEach((s, i) => {
     const cast = (s.cast || []).map((c, k) => Array.isArray(c) ? { id: c[0], pose: c[1] || 'idle', expr: c[2] || 'happy', x: c[3] != null ? c[3] : 400 + k * 400, flip: !!c[4] } : c).filter(c => G.get('ch:' + c.id));
@@ -183,7 +184,7 @@ function fromScript(G, sc, opt) {
     map.push(ids);
   });
   const pick = r => { const m = /^(\d+)\.(\d+)$/.exec(String(r)); return m && map[m[1] - 1] ? map[m[1] - 1][m[2] - 1] : null; };
-  addWords(G, sc.words, by); addGram(G, sc.grammar, by); addQs(G, sc.questions, pick, by);
+  addWords(G, sc.words, by); addGram(G, sc.grammar, by); addQs(G, sc.questions, pick, by); if (sc.guide) G.put({ type: 'guide', by, st, d: sc.guide });
   if (sc.std) { const e = G.one('std'), d = { codes: sc.std, goals: sc.goals || [] }; e ? G.edit(e.id, d, { by, st }) : G.put({ type: 'std', by, st, d }); }
   if (sc.plan) G.put({ type: 'plan', by, st, d: { steps: sc.plan }, deps: [G.dep(story.id, null)] });
   if (sc.notes) G.put({ type: 'note', by, st, d: { text: sc.notes } });
@@ -291,7 +292,7 @@ function pack(G, meta, chars) {
         const F = at(l.d.who) ? feel(l.d, at(l.d.who)) : {};
         return { who: l.d.who, kind: l.d.kind, expr: F.expr || '', pose: F.pose || '', en: u ? u.d.en : l.d.en, zh: u ? u.d.zh : '', sec: u ? u.d.sec : enSec(l.d.en), cen: e && e.d.src !== 'device' ? e.d.clip : '', czh: z && z.d.src !== 'device' ? z.d.clip : '' }; }) }; });
   const st = G.one('story'); return { v: 1, title: st ? st.d.title : meta.title, titleZh: st ? st.d.titleZh : '', form: meta.form, week: meta.week, battle: !!(meta.battle), film: G.all('clip').length > 0, script: meta.script || 'hans', cast, scenes: S,
-    words: G.all('word').map(w => clone(w.d)), grammar: G.all('gram').map(w => clone(w.d)), qs: G.all('q').map(q => ({ kind: q.d.kind, q: q.d.q, zh: q.d.zh, opts: q.d.opts, ans: q.d.ans, why: q.d.why })) };
+    words: G.all('word').map(w => clone(w.d)), grammar: G.all('gram').map(w => clone(w.d)), ...(G.one('guide') ? { guide: clone(G.one('guide').d) } : {}), ...(st && st.d.moral ? { moral: [st.d.moral, st.d.moralZh || ''] } : {}), qs: G.all('q').map(q => ({ kind: q.d.kind, q: q.d.q, zh: q.d.zh, opts: q.d.opts, ans: q.d.ans, why: q.d.why })) };
 }
 /* the saved sounds a class needs at a level */
 const clipIds = (pk, lv) => [...new Set(pk.scenes.flatMap(s => [...(lv >= 3 ? s.lines.flatMap(l => [l.cen, l.czh]) : []), ...(lv === 3 ? (s.prose || []).flatMap(p => [p.cen, p.czh]) : []), ...(lv >= 3 && /^g_/.test(s.music || '') ? [s.music] : [])]).filter(Boolean))];

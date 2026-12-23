@@ -51,5 +51,7 @@ const UNITS = { 1: {
 /* l: a lesson of the weekly plan */
 BQ.unitNote = l => { if (!l || !l.u) return ''; const f = +l.form, W = BQ.SCHEME && BQ.SCHEME[f] ? BQ.SCHEME[f].weeks.flatMap(w => w.l) : [], n = (/^Unit (\d+)/.exec(l.u) || [])[1], same = [...new Set(W.filter(x => n ? (/^Unit (\d+)/.exec(x.u) || [])[1] === n : x.u === l.u).filter(x => x.id !== l.id).map(x => x.t.replace(/ \(p\. [^)]*\)/g, '')))].slice(0, 14), t = UNITS[f] && UNITS[f][n];
   return `Unit: ${l.u}. Subtopic of this lesson, and the one thing it must teach: ${l.t}.${t ? `\nThe textbook unit covers: ${t} Stay inside this theme and level, but write everything new. Where the subtopic names other grammar, the subtopic wins.` : ''}${same.length ? `\nOther lessons of the unit, taught on other days, so only touch on them: ${same.join('; ').slice(0, 700)}.` : ''}`; };
+/* Does this lesson teach pupils to write a text? Then it needs a writing guide. */
+BQ.writes = l => !!l && ((l.sp || []).some(c => c[0] === '4') || /\b(writ\w+|draft\w*|essays?|e-?mails?|letters?|postcards?|journal|flyers?|proposal)\b/i.test(l.t));
 BQ.UNITS = UNITS;
 })(typeof globalThis !== 'undefined' ? globalThis : window);
