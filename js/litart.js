@@ -2,7 +2,7 @@
    so that people and places look as if one artist drew them.
    Everything is added as a hidden property. Lessons can draw it by name, but it never shows in the lists for school lessons or in what the AI is told. */
 (function (g) {
-const BQ = g.BQ, A = BQ.art, N = BQ.anime, { WEAR, HAIRX, HATS, mix } = N;
+const BQ = g.BQ, A = BQ.art, N = BQ.anime, { WEAR, HAIRX, HATS, HELD, mix } = N;
 const hide = (o, k, v) => Object.defineProperty(o, k, { value: v, enumerable: false, configurable: true, writable: true });
 const INK = '#241a18';
 const P = (d, f, w, x) => `<path d="${d}" fill="${f}"${w === 0 ? '' : ` stroke="${INK}" stroke-width="${w || 3}" stroke-linejoin="round" stroke-linecap="round"`} ${x || ''}/>`;
@@ -97,5 +97,5 @@ const PLACES = {
     + R(0, 636, 1600, 264, '#4a464e') + seq(50, i => C((i % 10) * 172 + (Math.floor(i / 10) % 2) * 80, 690 + Math.floor(i / 10) * 46, 70, 16, '#56515a', 1.6, 'opacity=".9"')) + `<g transform="translate(780 640) scale(1.05)" fill="#17131c">${C(66, -34, 44, 44, 'none', 0, 'stroke="#17131c" stroke-width="8"')}<path d="M66 -78V10M22 -34H110M35 -65L97 -3M97 -65L35 -3" stroke="#17131c" stroke-width="4"/><path d="M20 -60V-140Q24 -168 60 -168H92Q104 -168 104 -150V-60ZM104 -150L128 -176L134 -120L110 -96ZM20 -70L-150 -78V-70L20 -58Z"/><path d="M-46 -76Q-60 -112 -120 -110L-150 -140L-172 -152L-196 -128L-190 -114L-164 -116L-152 -84L-150 -60L-164 -20L-150 4H-140L-142 -20L-130 -54H-76L-56 -24L-62 4H-50L-38 -30L-44 -56Z"/><path d="M118 -184a12 12 0 1 0 .1 0M108 -204h22v-16h-22z"/></g>` + L('M620 640V260Q620 226 654 226', '#17131c', 11) + lamp(664, 258, .9) + L('M980 640V330', '#17131c', 8) + lamp(980, 330, .6) + `<g fill="#d9c9a0" opacity=".2">${C(300, 600, 420, 60, '#d9c9a0')}${C(1100, 580, 520, 70, '#d9c9a0')}${C(760, 690, 640, 60, '#d9c9a0')}</g>`]
 };
 Object.entries(PLACES).forEach(([k, v]) => hide(A.BG, k, v));
-BQ.litart = { hide, LON };
+BQ.litart = { hide, LON, P, R, C, L, T, seq, rnd, lin, glow, INK };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
