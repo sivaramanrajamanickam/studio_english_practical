@@ -3,7 +3,7 @@
 (function (g) {
 const BQ = g.BQ = g.BQ || {}; const K = BQ.core;
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-const LIMITS = { day: 40, month: 400, project: 60, warn: 80, rm: 100, media: 25, fx: 4.4 };
+const LIMITS = { warn: 80, rm: 100, media: 25, fx: 4.4 };
 /* The monthly maximum is in ringgit. fx is ringgit for one US dollar, kept a little above the real rate as a margin.
    Text prices are US dollars for a million tokens in and out (Google's 2027 list, so the count is never too low). */
 const PRO = 'gemini-3.1-pro-preview', textRate = m => /claude/.test(m) ? [5, 25] : /pro/.test(m) ? [2, 12] : /flash-lite/.test(m) ? [.3, 2.5] : /flash/.test(m) ? [1.5, 7.5] : [5, 25];
@@ -26,14 +26,9 @@ const filmGate = (set, use, cost) => moneyGate(set, use, cost, true);
 const SAY = { not_granted: 'Claude is not allowed on this page yet. Press the button again and choose Allow.', rate_limited: 'The AI is busy or you have reached its limit. Your work is saved. Try again in a few minutes.', invalid_json: 'The AI’s answer came back incomplete. Nothing was changed. Try again.', aborted: 'Stopped. Nothing was changed.' };
 
 /* May this request run? Pure, so tests can check it. */
-function gate(set, use, project, n, on, cost) {
-  const L = Object.assign({}, LIMITS, set.limits), d = on || today(), day = (use.days || {})[d] || 0, pr = (use.projects || {})[project] || 0; n = n || 1;
+function gate(set, use, cost) {   // money is the only limit; requests are counted for information
   if (set.stopAI) return { ok: false, why: 'All AI requests are stopped in Usage and limits.' };
-  if (day + n > L.day) return { ok: false, why: `Today’s limit is ${L.day} requests and ${day} are used.` };
-  if ((use.calls || 0) + n > L.month) return { ok: false, why: `This month’s limit is ${L.month} requests and ${use.calls || 0} are used.` };
-  if (project && pr + n > L.project) return { ok: false, why: `This project’s limit is ${L.project} requests this month and ${pr} are used.` };
-  const m = moneyGate(set, use, cost || 0); if (!m.ok) return m;
-  return { ok: true, warn: (use.calls || 0) + n >= L.month * L.warn / 100 || day + n >= L.day * L.warn / 100 };
+  const L = Object.assign({}, LIMITS, set.limits), m = moneyGate(set, use, cost || 0); return m.ok ? { ok: true, warn: spent(use).all * L.fx >= L.rm * L.warn / 100 } : m;
 }
 function count(use, project, task, inn, out, on) { const d = on || today(); use.calls = (use.calls || 0) + 1; use.tokens = (use.tokens || 0) + Math.round((inn + out) / 3.2); (use.days = use.days || {})[d] = (use.days[d] || 0) + 1; if (project) (use.projects = use.projects || {})[project] = (use.projects[project] || 0) + 1; (use.tasks = use.tasks || {})[task] = (use.tasks[task] || 0) + 1; return use; }
 
@@ -42,7 +37,7 @@ class AI {
   async ready() { if (!this.sample) this.sample = (BQ.server ? BQ.server.sample : await BQ.use('sample')) || false; return !!this.sample; }
   stop() { this.ctl && this.ctl.abort(); }
   async ask(task, prompt, x) { // x: {project, images, onText, json, tier}
-    x = x || {}; const s = this.o.settings(), u = this.o.usage(), k = gate(s, u, x.project);
+    x = x || {}; const s = this.o.settings(), u = this.o.usage(), k = gate(s, u);
     if (!k.ok) throw new Error(k.why); if (!await this.ready()) throw new Error('No AI is connected here. Everything else still works.');
     if (this.busy) throw new Error('The AI is still working on the last request.'); this.busy = true; this.ctl = new AbortController(); let out = '';
     const opt = { task, project: x.project, system: x.system, fmt: x.fmt, best: x.best, signal: this.ctl.signal, modelTier: x.tier || 'default', cache: false }; if (x.images && x.images.length) opt.images = x.images; if (x.onText) opt.onText = e => { out = e.text; x.onText(e.text); };
@@ -90,7 +85,7 @@ Rules:
 - ${HOUSE}
 - ${SAME}
 - Each character's form, age, sex, hair, glasses and Mandarin name are fixed in the list below, and the pictures already show them. Never change them or give anyone a different form, school or look. A new pupil or a stranger must be someone whose details fit. Use exactly the Mandarin names in the list, in every line. ${PLACES}
-- A pupil sits only in a class of their own form. Pupils of different forms and schools meet through the Quest Club, sport, prefect duty, the library or the canteen, even if the teacher's idea mixes them.
+- A pupil sits only in a class of their own form. Inside a St Aidan's classroom, only the boy of that form has a name, and his classmates have none. Nobody says that they are in another form. Pupils of different forms and schools meet through the Quest Club, sport, prefect duty, the library or the canteen, even if the teacher's idea mixes them.
 - When a Smudge or a pupil speaks wrong English, the Mandarin is ordinary Mandarin with plain wrong word order. Never use internet slang or baby talk.
 - Two or three characters in a scene. The first speaker stands on the left (x 420), the second on the right (x 1180), a third in the middle (x 800). flip true makes a character face left.
 - ${bookRule(m.form, m.script)}
@@ -164,5 +159,5 @@ function cleanScript(s, form, chars) {
     words: cleanWords(s.words), grammar: cleanGram(s.grammar), questions: cleanQs(s.questions, form) };
 }
 const storyText = G => { const st = G.one('story'); return (st ? 'Title: ' + st.d.title + '\n' + st.d.synopsis + '\n' : '') + G.all('scene').map((s, i) => `Scene ${i + 1}: ${s.d.title} (${s.d.bg})\n` + K.lineIds(G, s.id).map((l, k) => `${i + 1}.${k + 1} ${l.d.who || 'Narrator'}${l.d.kind === 'thought' ? ' (thinking)' : ''}: ${l.d.en}`).join('\n')).join('\n'); };
-BQ.ai = { BOOK, zhForm, names, PRO, textRate, textCost, textGuess, spent, moneyGate, VOICES, voiceOf, speechStyle, speechCost, SPEECH, MUSIC, tunePrompt, soundIn, FILM, filmCost, filmGate, AI, P, gate, count, LIMITS, today, cleanScript, cleanProse, cleanWords, cleanGram, cleanQs, storyText, str };
+BQ.ai = { BOOK, HOUSE, YEARS, nameRule, RULE, LEVELS, zhForm, names, PRO, textRate, textCost, textGuess, spent, moneyGate, VOICES, voiceOf, speechStyle, speechCost, SPEECH, MUSIC, tunePrompt, soundIn, FILM, filmCost, filmGate, AI, P, gate, count, LIMITS, today, cleanScript, cleanProse, cleanWords, cleanGram, cleanQs, storyText, str };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

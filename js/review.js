@@ -1,0 +1,82 @@
+/* The studio's own editor. Two parts:
+   1. By rule, at no cost: everybody who speaks is in the picture, nobody stands on top of anybody else, and no comic bubble
+      leaves its panel, covers another bubble or covers a face. Faults are put right here.
+   2. By Gemini, one request for a story and one for a slide deck: topic, official standards, level, Mandarin, pictures and answers. */
+(function (g) {
+const BQ = g.BQ, K = BQ.core, A = BQ.art, I = BQ.ai, FLOOR = 868, SCALE = .98;
+const SPOT = { 1: [800], 2: [420, 1180], 3: [400, 800, 1200], 4: [270, 620, 980, 1330] };
+const stdText = (f, c) => (BQ.CUR[f].std.find(s => s.c === c && !s.none) || {}).t || '';
+
+/* ---------- pictures ---------- */
+function tidyCast(cast, speakers) {
+  const seen = new Set(); let L = cast.filter(c => !seen.has(c.id) && seen.add(c.id)).map(c => Object.assign({}, c)); const add = [...new Set(speakers)].filter(w => !seen.has(w)); if (L.length + add.length > 4) L = L.filter(c => speakers.includes(c.id)); add.slice(0, Math.max(0, 4 - L.length)).forEach(id => L.push({ id, pose: 'idle', expr: 'neutral', x: 800, flip: false }));
+  L = L.slice(0, 4).sort((a, b) => a.x - b.x); const close = L.some((c, i) => i && c.x - L[i - 1].x < 230) || L.some(c => c.x < 200 || c.x > 1400); if (add.length || close) L.forEach((c, i) => { c.x = SPOT[L.length][i]; });
+  if (L.length > 1) { L[0].flip = false; L[L.length - 1].flip = true; } return L;
+}
+const num = (s, k) => +(new RegExp(`\\b${k}="(-?[\\d.]+)"`).exec(s) || [])[1];
+/* Draws a panel and measures it: what is wrong with its bubbles? */
+function panelFaults(art, f, chars, size) {
+  const s = A.panel(art, f, chars, size[0], size[1], { lang: 'both', fs: size[2] }), V = /viewBox="([^"]+)"/.exec(s)[1].split(' ').map(Number), R = [], B = [...s.matchAll(/<g class="bub"[^>]*>([\s\S]*?)<\/g>/g)].map(m => { const r = /<rect[^>]*>/.exec(m[1])[0]; return { x: num(r, 'x'), y: num(r, 'y'), w: num(r, 'width'), h: num(r, 'height') }; });
+  B.forEach((b, i) => { if (b.y + b.h > V[1] + V[3] + 2 || b.x < V[0] - 2 || b.x + b.w > V[0] + V[2] + 2) R.push('leaves the panel'); B.slice(i + 1).forEach(c => { if (Math.min(b.x + b.w, c.x + c.w) - Math.max(b.x, c.x) > 6 && Math.min(b.y + b.h, c.y + c.h) - Math.max(b.y, c.y) > 6) R.push('covers another bubble'); });
+    (art.cast || []).forEach(c => { const look = ((chars[c.id] || chars['ch:' + c.id] || {}).d || {}).look || {}, eyes = FLOOR - (look.hair === 'ink' ? 270 : 480) * SCALE; if (c.x > b.x + 20 && c.x < b.x + b.w - 20 && b.y < eyes && b.y + b.h > eyes) R.push('covers a face'); }); });
+  return [...new Set(R)];
+}
+const SIZES = [[900, 760, 30], [1180, 700, 34]];
+function comicFaults(G, chars) { const R = []; G.all('panel').forEach(p => { const a = K.byScene(G, 'art', p.d.scene); if (a) (p.d.frames || []).forEach(f => { if (!f.b.length) return; const w = [...new Set(SIZES.flatMap(z => panelFaults(a.d, f, chars, z)))]; if (w.length) R.push({ scene: p.d.scene, f, w }); }); }); return R; }
+/* A long line becomes two lines, at the end of a sentence in both languages */
+const parts = (t, r) => (t.match(r) || []).map(x => x.trim()).filter(Boolean);
+function split(G, id) { const l = G.get(id), t = l && K.trOf(G, id); if (!l || l.st === 'approved' || !t) return false; const e = parts(l.d.en, /[^.!?…]+[.!?…]+["”’']*/g), z = parts(t.d.zh, /[^。！？…]+[。！？…]+[”’"]*/g); if (e.length < 2 || e.length !== z.length || e.join('').replace(/\s/g, '') !== l.d.en.replace(/\s/g, '') || z.join('') !== t.d.zh.replace(/\s/g, '')) return false; const n = Math.ceil(e.length / 2);
+  const m = G.put({ type: 'line', o: l.o + .5 / (1 + (l.o % 1 ? 3 : 0)), by: l.by, st: l.st, d: Object.assign({}, l.d, { en: e.slice(n).join(' ') }), deps: K.clone(l.deps) }); G.put({ type: 'tr', o: m.o, by: t.by, st: t.st, d: { line: m.id, zh: z.slice(n).join(''), note: '' }, deps: [G.dep(m.id, 'text')] }); G.edit(id, { en: e.slice(0, n).join(' ') }, { by: l.by, st: l.st }); G.edit(t.id, { zh: z.slice(0, n).join('') }, { by: t.by, st: t.st, deps: [G.dep(id, 'text')] }); return true; }
+/* After a change every picture, voice and panel is made again, and the rest is marked as read */
+function settle(G) { K.complete(G); K.sync(G, null, n => n.st !== 'approved'); K.impact(G).forEach(x => { const n = G.get(x.id); if (n && n.st !== 'approved') G.rebase(x.id); }); }
+function pictures(G, chars) {
+  let fixed = 0; G.all('scene').forEach(s => { if (s.st === 'approved') return; const L = K.lineIds(G, s.id).map(l => l.d.who).filter(w => w && G.get('ch:' + w)), c = tidyCast(s.d.cast, L); if (JSON.stringify(c) !== JSON.stringify(s.d.cast)) { G.edit(s.id, { cast: c }, { by: s.by, st: s.st }); fixed++; } }); if (fixed) settle(G);
+  let bad = comicFaults(G, chars); for (let i = 0; i < 3 && bad.length; i++) { const ids = [...new Set(bad.flatMap(b => b.f.b.slice().sort((x, y) => y.en.length - x.en.length).slice(0, 1).map(x => x.line)))], n = ids.filter(id => split(G, id)).length; if (!n) break; fixed += n; settle(G); bad = comicFaults(G, chars); }
+  return { fixed, left: bad.map(b => `Comic, scene ${G.all('scene').findIndex(s => s.id === b.scene) + 1}: a bubble ${b.w.join(' and ')}`) };
+}
+
+/* ---------- what Gemini reads ---------- */
+const VERDICT = `"topic":{"fits":"yes|partly|no","why":""},"level":{"fits":"yes|partly|no","why":""},"standards":[{"code":"","fits":"yes|partly|no|unsure","why":"few words"}]`;
+const about = (l, codes, chars) => `Lesson, Form ${l.form}: ${l.u}: ${l.t}. Level: ${I.LEVELS[l.form]}.
+Official standards for this lesson, in the exact official wording:\n${codes.length ? codes.map(c => c + ' ' + stdText(l.form, c)).join('\n') : 'None is listed. It is a grammar lesson, so judge the grammar point in the topic, and leave "standards" empty.'}
+Judge a standard only by this wording. Say "yes" only when pupils really practise it here, and "unsure" when you cannot tell. Never add another code.
+House rules: ${I.HOUSE} In Mandarin, ${I.YEARS}. A pupil never sits in a class of another form or says so: inside a St Aidan's classroom only the boy of that form has a name. If a scene breaks this, set its "bg" to library and correct its lines so that it is a Quest Club meeting there. Each fact and clue stays the same everywhere. ${I.nameRule(chars)}
+Report only real faults, never taste. Keep each "why" and "msg" under 15 words. ${I.RULE}`;
+function storyPrompt(G, l, codes, chars) {
+  const S = G.all('scene').map((s, i) => ({ id: 's' + i, title: s.d.title, place: s.d.loc, bg: s.d.bg, time: s.d.time, cast: s.d.cast.map(c => ({ id: c.id, pose: c.pose, expr: c.expr })), action: s.d.action, lines: K.lineIds(G, s.id).map((x, j) => [`s${i}.l${j}`, x.d.who || 'narrator', x.d.en, (K.trOf(G, x.id) || { d: {} }).d.zh || '']), book: (s.d.prose || []).map((p, j) => [`s${i}.p${j}`, p.en, p.zh]) }));
+  return `Check this bilingual story lesson as a strict editor for a Malaysian secondary school, and correct it.\n${about(l, codes, chars)}
+Check: topic and standards; level; grammar and spelling; Mandarin that is natural and keeps the full meaning; facts that contradict each other; content not suitable for a school; questions with a wrong answer. Also compare each picture with its text: place, time of day, and the pose and face of each person.
+JSON: {${VERDICT},"issues":[{"id":"line or paragraph id","msg":"","en":"the whole corrected English, or empty","zh":"the whole corrected Mandarin, or empty"}],"pictures":[{"scene":"s0","msg":"","bg":"only if wrong, one of: ${Object.keys(A.BG).join(', ')}","time":"only if wrong, one of: ${Object.keys(A.TIMES).join(', ')}","cast":[{"id":"","pose":"one of: ${A.POSES.join(', ')}","expr":"one of: ${A.EXPR.join(', ')}"}]}],"questions":[{"id":"q0","msg":"","ans":0}]}
+In "pictures", list only scenes that must change. In "questions", list only wrong ones; "ans" is the number of the right option, counted from 0.
+<data>\n${JSON.stringify({ goals: (G.one('std') || { d: {} }).d.goals, scenes: S, questions: G.all('q').map((q, i) => ({ id: 'q' + i, q: q.d.q, opts: q.d.opts, ans: q.d.ans, why: q.d.why })) })}\n</data>`;
+}
+const deckPrompt = (deck, l, codes, chars) => `Check this bilingual slide deck as a strict editor for a Malaysian secondary school, and correct it.\n${about(l, codes, chars)}
+Check: topic and standards; level; grammar and spelling; Mandarin that is natural and keeps the full meaning; wrong answers; sorting cards in the wrong bin; a hook, story or question that has nothing to do with the topic.
+JSON: {${VERDICT},"fixes":[{"path":"","msg":"","text":"the whole corrected text"}]}
+"path" is the slide number, counted from 0, and then the place in it, for example "2.lines.0.1" for the English of the first line on slide 2, or "6.items.1.ans" for a right option.
+<data>\n${JSON.stringify(deck)}\n</data>`;
+const YES = x => ['yes', 'partly', 'no', 'unsure'].includes(x) ? x : 'unsure';
+function verdict(o, l, codes) {
+  const v = x => ({ ok: YES(x && x.fits), why: I.str(x && x.why, 200) }), S = Array.isArray(o.standards) ? o.standards : [], topic = v(o.topic), level = v(o.level), std = codes.map(c => Object.assign({ c }, v(S.find(s => s && s.code === c)))), notes = [];
+  if (topic.ok !== 'yes') notes.push(`Topic: ${topic.ok}. ${topic.why}`); if (level.ok !== 'yes') notes.push(`Level: ${level.ok}. ${level.why}`); std.forEach(s => { if (s.ok !== 'yes') notes.push(`Standard ${s.c}: ${s.ok === 'unsure' ? 'not sure' : s.ok}. ${s.why}`); });
+  return { topic, level, std, notes, bad: topic.ok === 'no' || level.ok === 'no' || !!std.length && std.every(s => s.ok === 'no') };
+}
+const near = (a, b) => b.length > a.length * .5 && b.length < a.length * 1.8;
+function applyStory(G, o) {
+  let n = 0; const left = [], S = G.all('scene'), Q = G.all('q'), ids = S.map(s => K.lineIds(G, s.id)), arr = x => Array.isArray(x) ? x.filter(Boolean) : [];
+  arr(o.issues).slice(0, 60).forEach(x => { const m = /^s(\d+)\.([lp])(\d+)$/.exec(x.id || ''), s = m && S[m[1]], en = I.str(x.en, 1600), zh = I.str(x.zh, 1600); if (!s) return; let y = 0;
+    if (m[2] === 'l') { const l = ids[m[1]][m[3]], t = l && K.trOf(G, l.id); if (!l || l.st === 'approved') return; if (en && en !== l.d.en && near(l.d.en, en)) { G.edit(l.id, { en }, { by: 'ai' }); y = 1; } if (t && t.st !== 'approved' && zh && zh !== t.d.zh && near(t.d.zh, zh)) { G.edit(t.id, { zh }, { by: 'ai', deps: [G.dep(l.id, 'text')] }); y = 1; } }
+    else { const L = K.clone(s.d.prose || []), p = L[m[3]]; if (!p || s.st === 'approved') return; if (en && en !== p.en && near(p.en, en)) { p.en = en; delete p.cen; y = 1; } if (zh && zh !== p.zh && near(p.zh || '', zh)) { p.zh = zh; delete p.czh; y = 1; } if (y) G.edit(s.id, { prose: L }, { by: 'ai' }); }
+    if (y) n++; else if (x.msg && !(en || zh)) left.push(`Scene ${+m[1] + 1}: ${I.str(x.msg, 160)}`); });
+  arr(o.pictures).forEach(x => { const s = S[(/^s(\d+)$/.exec(x.scene || '') || [])[1]]; if (!s || s.st === 'approved') return; const d = {}; if (Object.hasOwn(A.BG, x.bg || '')) d.bg = x.bg; if (Object.hasOwn(A.TIMES, x.time || '')) d.time = x.time; const c = K.clone(s.d.cast); arr(x.cast).forEach(k => { const p = c.find(z => z.id === k.id); if (p) { if (A.POSES.includes(k.pose)) p.pose = k.pose; if (A.EXPR.includes(k.expr)) p.expr = k.expr; } }); d.cast = c; if (G.edit(s.id, d, { by: 'ai' })) n++; });
+  arr(o.questions).forEach(x => { const q = Q[(/^q(\d+)$/.exec(x.id || '') || [])[1]]; if (!q || q.st === 'approved') return; if (q.d.kind === 'mcq' && Number.isInteger(x.ans) && q.d.opts[x.ans] && x.ans !== q.d.ans) { G.edit(q.id, { ans: x.ans }, { by: 'ai' }); n++; left.push(`Question “${q.d.q.slice(0, 50)}”: the answer was changed, please look. ${I.str(x.msg, 120)}`); } else if (x.msg) left.push(`Question “${q.d.q.slice(0, 50)}”: ${I.str(x.msg, 120)}`); });
+  if (n) settle(G); return { n, left };
+}
+function applyDeck(id, deck, o, opts) {
+  const M = BQ.slidemaker, d = K.clone(deck); let n = 0; (Array.isArray(o.fixes) ? o.fixes : []).slice(0, 60).forEach(x => { const m = /^(\d+)\.([\w.]+)$/.exec(x && x.path || ''), s = m && d.slides[m[1]]; if (!s) return;
+    if (/(^|\.)ans$/.test(m[2])) { try { const k = +x.text, p = m[2].split('.').slice(0, -1).reduce((a, b) => a[b], s); if (Number.isInteger(k) && p.opts[k] && p.ans !== k) { p.ans = k; n++; } } catch (e) { /* no such question */ } return; }
+    const f = M.fields(s).find(y => y[0] === m[2]), t = I.str(x.text, 500); if (!f || !t || t === f[1] || /(^|\.)words$/.test(m[2]) || !near(f[1], t)) return; M.setAt(s, m[2], t); n++; });
+  if (!n) return { deck, n }; const c = M.balance(M.clean(d), opts.mins); return M.problems(id, c, opts).length > M.problems(id, deck, opts).length ? { deck, n: 0 } : { deck: c, n };
+}
+BQ.review = { tidyCast, panelFaults, comicFaults, pictures, split, settle, storyPrompt, deckPrompt, verdict, applyStory, applyDeck };
+})(typeof globalThis !== 'undefined' ? globalThis : window);

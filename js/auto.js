@@ -1,9 +1,10 @@
 /* Automatic lessons: Gemini goes through the weekly plan by itself and writes a story and slides for each lesson.
-   For every lesson: write the story, check it by rule, write it once more if it has faults, let Gemini read the language
-   and correct it, then make the slides. Everything stays a draft. No voices, music or video are ever made here.
+   For every lesson: write the story, check it by rule and with Gemini (js/review.js), correct it, write it once more if it does
+   not teach the topic, then make and check the slides. Lessons made before are checked too. Everything stays a draft, and what
+   still fails is marked for the teacher. No voices, music or video are ever made here.
    The place it has reached is kept in settings/auto, so it goes on from there after a closed tab. */
 (function (g) {
-const BQ = g.BQ, K = BQ.core, I = BQ.ai, app = BQ.app, { S, D, act, chg, btn, toast, time } = app, h = BQ.art.esc;
+const BQ = g.BQ, K = BQ.core, I = BQ.ai, V = BQ.review, app = BQ.app, { S, D, act, chg, btn, toast, time } = app, h = BQ.art.esc;
 const PATH = 'settings/auto', ME = K.uid('w'), DEV = (() => { try { return localStorage.bqdev || (localStorage.bqdev = K.uid('d')); } catch (e) { return ME; } })(), FRESH = 6 * 60e3;
 let st = null, live = false;                                   // live: this window is doing the work
 const spentRm = () => I.spent(D.use).all * D.set.limits.fx, usagePath = () => 'usage/' + I.today().slice(0, 7);
@@ -24,11 +25,13 @@ function faults(s, form, scenes) {
   const long = lines.filter(l => l.en.split(/[.!?…]+/).some(x => words(x) > F.max)).length; if (long > lines.length / 5) R.push(`${long} lines have a sentence of more than ${F.max} words.`);
   const per = prose.reduce((a, p) => a + words(p.en), 0) / Math.max(1, s.scenes.length); if (per < I.BOOK[form][0] * .6) R.push(`The story book text has about ${Math.round(per)} words a scene, and it needs at least ${I.BOOK[form][0]}.`);
   if (s.questions.length < 4) R.push(`Only ${s.questions.length} questions are usable.`); if (s.words.length < 5) R.push(`Only ${s.words.length} vocabulary words are given.`); if (!s.std.length) R.push('No official learning standard was used.');
+  s.scenes.forEach((c, i) => { if (c.bg !== 'classroom' || /club/i.test(c.loc + c.title)) return; const F = new Set([...c.cast.map(k => k.id), ...c.lines.map(l => l.who)].map(id => ((D.chars['ch:' + id] || {}).d || {}).form).filter(f => /^Form/.test(f || ''))); if (F.size > 1) R.push(`Scene ${i + 1}: pupils of different forms or schools are in one classroom.`); });
   Object.values(D.chars).forEach(c => { if (!c.d.zh) return; const n = nick(c.d.name), Z = c.d.zh, bits = Z.length < 3 ? [Z] : [...Z.slice(1)].map((x, i) => Z[i] + x), hit = lines.concat(prose).filter(l => new RegExp('\\b' + n + '\\b').test(l.en)), miss = hit.filter(l => !bits.some(b => l.zh.includes(b))); if (miss.length > 1 && miss.length > hit.length / 2) R.push(`${c.d.name} is ${Z} in Mandarin, and some lines use another name.`); });
   const all = JSON.stringify(s); if (/(?<![木配玩人])偶(?!然|尔|像|数|遇)|(?<![大小玉虾厘毫分千])米有|\b(?:color|neighbor|favorite|center)\b/i.test(all)) R.push('There is internet Mandarin or American spelling.');
   return R;
 }
-const HOUSE = 'A pupil never sits in a class of another form: use unnamed classmates there. Each clue stays exactly the same in every scene. Use a catchphrase only where it really fits. Mandarin must be ordinary, natural school Mandarin.';
+const HOUSE = 'A pupil never sits in a class of another form: inside a St Aidan\'s classroom only the boy of that form has a name, and the others meet him at the Quest Club, the library or the church.'
+  + ' Each clue stays exactly the same in every scene. Use a catchphrase only where it really fits. Mandarin must be ordinary, natural school Mandarin.';
 
 /* ---------- saving the place ---------- */
 async function load() { st = Object.assign({ on: false, cap: 60, used: null, log: [], bad: {}, row: 0, n: 0, why: '', run: '', beat: 0 }, await app.get(PATH) || {}); return st; }
@@ -39,85 +42,111 @@ const keep = o => save(o).catch(e => { console.warn(e); show(); });
 async function guard(task, size) {
   const far = await app.get(PATH); if (!far || !far.on) throw halt('Paused.'); if (far.run !== ME) throw halt('Another window has taken over.', { quiet: true }); st.cap = far.cap;
   D.use = await app.get(usagePath()) || {}; const set = await app.get('settings/studio'); if (set) { Object.assign(D.set.limits, set.limits); D.set.stopAI = !!set.stopAI; }
-  const cost = I.textGuess(BQ.server.me.provider.model, size, task); if (st.used + cost * D.set.limits.fx > st.cap) throw halt(`Finished: this run has reached its RM${st.cap}.`, { done: true });
-  const k = I.gate(D.set, D.use, '', 1, undefined, cost); if (!k.ok) throw /^Today/.test(k.why) ? halt(k.why, { wait: true }) : halt(k.why);
+  const cost = I.textGuess(BQ.server.me.provider.model, size, task), fx = D.set.limits.fx; if (st.used + cost * fx > st.cap) throw halt(`The money for this run is used up: RM${st.used.toFixed(2)} of RM${st.cap}. Raise the amount to go on.`, { money: true });
+  const k = I.gate(D.set, D.use, cost); if (!k.ok) throw halt(k.why, { money: !D.set.stopAI }); if (!st.near && st.used >= st.cap * .8) { st.near = true; tell(`This run has used RM${st.used.toFixed(2)} of its RM${st.cap}.`); }
 }
 /* A sleep that notices Pause and keeps this window's place. Browsers slow timers in hidden tabs to one a minute, which is enough here. */
 async function rest(ms, why) { const end = Date.now() + ms; await keep({ why }); let n = Date.now(); while (Date.now() < end) { await new Promise(r => setTimeout(r, Math.min(15e3, Math.max(50, end - Date.now())))); if (!st.on) throw halt('Paused.'); if (Date.now() - n > 12e4) { n = Date.now(); await keep({}); if (!st.on) throw halt('Paused.'); if (st.run !== ME) throw halt('Another window has taken over.', { quiet: true }); } } }
-const midnight = () => { const t = Date.now() + 288e5; return 864e5 - t % 864e5 + 6e4; };   // Malaysian midnight, plus a minute
+/* An alert: on every studio page, in the tab's title, and as a notice from the computer when the teacher allowed it */
+const TITLE = typeof document === 'undefined' ? '' : document.title;
+function tell(t) { st.alert = t; document.title = '❗ ' + TITLE; try { if (g.Notification && Notification.permission === 'granted') new Notification('English Quest Studio', { body: t, tag: 'bq-auto', requireInteraction: true }); } catch (e) { /* phones do not allow it from a page */ } show(); app.chrome && app.chrome(); }
+app.alertBtn = () => st && st.alert ? btn('❗ ' + h(st.alert.split(/[:.] /)[0]), 'autoseen', {}, 's go') : ''; act.autoseen = async () => { const t = st.alert; st.alert = ''; document.title = TITLE; app.go('auto'); const far = await app.get(PATH); if (far) await app.save(PATH, Object.assign(far, { alert: '' })); toast(t); };
 async function request(task, prompt, o) {
   for (let i = 0; ; i++) {
-    try { await guard(task, prompt.length + (o.system || '').length); } catch (e) { if (!e.halt) { if (i > 9) throw e; await rest(6e4, 'The studio did not answer. Trying again soon.'); continue; } if (!e.wait) throw e; if (o.nowait) throw new Error(e.message); await rest(midnight(), e.message + ' It goes on by itself after midnight.'); i--; continue; }
+    try { await guard(task, prompt.length + (o.system || '').length); } catch (e) { if (!e.halt) { if (i > 9) throw e; await rest(6e4, 'The studio did not answer. Trying again soon.'); continue; } throw e; }
     if (app.engine.busy) { await rest(1e4, 'Waiting for your own AI request to finish.'); i--; continue; }
     const was = I.spent(D.use).all, m = usagePath();
     try { return await app.engine.ask(task, prompt, o); }
-    catch (e) { if (e.code === 'aborted') throw halt('Stopped.'); if (e.code === 'invalid_json' || /no deck|incomplete/.test(e.message) || i > 4) throw e; await rest(Math.min(6e5, 3e4 * 2 ** i), 'Google did not answer. Trying again soon.'); }
+    catch (e) { if (e.code === 'aborted') throw halt('Stopped.'); if (e.code === 'credit') throw halt(e.message, { money: true }); if (e.code === 'limit') { i--; continue; } if (e.code === 'invalid_json' || /no deck|incomplete/.test(e.message) || i > 4) throw e; await rest(Math.min(6e5, 3e4 * 2 ** i), 'Google did not answer. Trying again soon.'); }
     finally { const d = I.spent(D.use).all - (m === usagePath() ? was : 0); st.used = Math.round((st.used + Math.max(0, d) * D.set.limits.fx) * 1e4) / 1e4; await keep({}); }
   }
 }
 
 /* ---------- one lesson ---------- */
+const official = l => l.sp.filter(c => { const s = BQ.CUR[l.form].std.find(x => x.c === c); return s && !s.none; });
+const checked = (v, left) => ({ at: Date.now(), ok: !left.length, notes: left.slice(0, 8), std: v.std.map(s => [s.c, s.ok]) });
+async function readStory(G, l) { const o = await request('check', V.storyPrompt(G, l, official(l), D.chars), { json: true }), v = V.verdict(o, l, official(l)), a = V.applyStory(G, o); return { v, n: a.n, left: a.left }; }
 async function story(l, list) {
-  const old = list.find(p => p.lesson === l.id), codes = l.sp.filter(c => { const s = BQ.CUR[l.form].std.find(x => x.c === c); return s && !s.none; }), own = Object.values(D.chars).filter(c => String(c.d.form || '').startsWith('Form ' + l.form));
+  const old = list.find(p => p.lesson === l.id), codes = official(l), own = Object.values(D.chars).filter(c => String(c.d.form || '').startsWith('Form ' + l.form));
   const m = app.newMeta({ ...(old || {}), form: l.form, week: l.w, lesson: l.id, topic: l.u + ': ' + l.t, title: l.t, battle: st.n % 3 === 2, scenes: 6, auto: true });
-  const titles = list.filter(p => p.cover).slice(0, 25).map(p => p.title), idea = [old && old.idea, 'Invent the plot. It must teach the lesson topic through what the characters do and say.', own.length ? `${own[st.n % own.length].d.name} is an important character.` : '', titles.length ? 'It must be clearly different from these earlier stories: ' + titles.join('; ') + '.' : '', HOUSE].filter(Boolean).join(' ');
+  const titles = list.filter(p => p.cover).slice(0, 25).map(p => p.title), idea = [old && old.idea, 'Invent the plot. It must teach the lesson topic through what the characters do and say, and pupils must practise every standard the teacher wants.', own.length ? `${own[st.n % own.length].d.name} is an important character.` : '', titles.length ? 'It must be clearly different from these earlier stories: ' + titles.join('; ') + '.' : '', HOUSE].filter(Boolean).join(' ');
   const base = I.P.script({ schoolZh: BQ.WORLD.zh, school: BQ.WORLD.school, about: BQ.WORLD.about, form: l.form, script: m.script, scenes: 6, topic: m.topic, idea, action: m.battle, codes }, { chars: D.chars });
-  const make = async (p, nowait) => { const s = I.cleanScript(await request('script', p, { json: true, nowait }), l.form, D.chars); return { s, bad: faults(s, l.form, 6) }; };
-  await keep({ why: `Writing the story for Form ${l.form}, ${l.t}.` }); let r, stop, fixed = null;
-  try { r = await make(base); } catch (e) { if (e.halt) throw e; r = null; }
-  if (!r || r.bad.length) { await keep({ why: `Writing it once more, because the check found ${r ? r.bad.length + ' faults' : 'an incomplete answer'}.` }); const t = r ? '\nAn earlier try had these faults. Write a complete new version without them:\n- ' + r.bad.join('\n- ') : '\nAn earlier answer was cut off. Keep the JSON complete.'; try { const q = await make(base + t, !!r); if (!r || q.bad.length < r.bad.length) r = q; } catch (e) { if (!r) throw e; if (e.halt) stop = e; } }
-  await keep({ why: `Checking the language of “${r.s.title}”.` }); if (!stop) try { fixed = await proofread(r.s, l.form); } catch (e) { stop = e; } const s = r.s, left = faults(s, l.form, 6);
-  Object.assign(m, { title: s.title, titleZh: s.titleZh });
-  if (old) { const i = D.projects.findIndex(p => p.id === m.id); if (i >= 0) D.projects.splice(i, 1); }
-  await app.create(m, G => { G.put({ type: 'brief', d: { topic: m.topic, idea: '' } }); K.fromScript(G, s, { by: 'ai' }); G.put({ type: 'plan', by: 'studio', d: { steps: K.clone(K.PLAN) } }); K.complete(G); });
+  const make = async p => { const s = I.cleanScript(await request('script', p, { json: true }), l.form, D.chars); if (codes.length) s.std = codes; const G = new K.Graph({}, app.char); G.put({ type: 'brief', d: { topic: m.topic, idea: '' } }); K.fromScript(G, s, { by: 'ai' }); G.put({ type: 'plan', by: 'studio', d: { steps: K.clone(K.PLAN) } }); K.complete(G); return { s, G, bad: faults(s, l.form, 6) }; };
+  const again = r => '\nAn earlier try had these faults. Write a complete new version without them:\n- ' + r.bad.join('\n- ');
+  let r = null, seen = null, stop = null, tries = 0;
+  const attempt = async extra => { tries++; await keep({ why: `${tries > 1 ? 'Writing it once more' : 'Writing the story'} for Form ${l.form}, ${l.t}.` }); const q = await make(base + extra); if (!r || q.bad.length < r.bad.length || r.off) { r = q; seen = null; } };
+  try { await attempt(''); } catch (e) { if (e.halt) throw e; }
+  try {
+    if (!r) await attempt('\nAn earlier answer was cut off. Keep the JSON complete.'); else if (r.bad.length) await attempt(again(r));
+    for (;;) { await keep({ why: `Checking “${r.s.title}” against its topic, standards, level, Mandarin and pictures.` }); seen = await readStory(r.G, l); if (!seen.v.bad || tries > 1) break; r.off = true; r.bad = seen.v.notes; await attempt(again(r)); }
+  } catch (e) { if (!r) throw e; if (e.halt) stop = e; else console.warn(e); }
+  const pic = V.pictures(r.G, D.chars), left = [...(seen ? [...seen.v.notes, ...seen.left] : []), ...(r.off ? [] : r.bad.filter(t => { const m = /^Scene (\d+): pupils of different/.exec(t); return !m || r.G.all('scene')[m[1] - 1].d.bg === 'classroom'; })), ...pic.left], s = r.s;
+  Object.assign(m, { title: s.title, titleZh: s.titleZh }); if (seen) m.review = checked(seen.v, left);
+  const i = old ? D.projects.findIndex(p => p.id === m.id) : -1; if (i >= 0) D.projects.splice(i, 1); await app.create(m, G => { Object.assign(G.n, r.G.n); });
   const back = await app.get('graphs/' + m.id); if (!back || Object.values(back.nodes).filter(n => n.type === 'scene').length !== s.scenes.length) throw new Error('The story was not saved in full.');
-  return { pid: m.id, title: s.title, left: fixed == null ? ['The language was not checked by the AI', ...left] : fixed ? [`${fixed} lines corrected`, ...left] : left, stop };   // stop: Pause or a limit came in between, and the story is safe
+  return { pid: m.id, title: s.title, fixed: (seen ? seen.n : 0), left, stop };   // stop: Pause or a limit came in between. The story is safe, and its check comes next time
 }
-/* Gemini reads its own story as an editor. Small corrections go in; anything that would rewrite a line is left alone. */
-async function proofread(s, form) {
-  const at = {}, L = []; s.scenes.forEach((c, i) => { c.lines.forEach((l, j) => { at[`s${i}.${j}`] = l; }); c.prose.forEach((p, j) => { at[`s${i}.p${j}`] = p; }); }); Object.entries(at).forEach(([id, l]) => L.push({ id, who: /p/.test(id) ? 'Story book' : l.who || 'Narrator', en: l.en, zh: l.zh }));
-  let o; try { o = await request('check', I.P.check(L, form, D.chars) + '\n' + HOUSE, { json: true, nowait: true }); } catch (e) { if (e.halt) throw e; return null; }
-  let n = 0; const near = (a, b) => b.length > a.length * .5 && b.length < a.length * 1.8; (Array.isArray(o.issues) ? o.issues : []).slice(0, 40).forEach(x => { const l = at[x.id]; if (!l) return; const en = I.str(x.en, 1600), zh = I.str(x.zh, 1600); let y = 0; if (en && en !== l.en && near(l.en, en)) { l.en = en; y = 1; } if (zh && zh !== l.zh && near(l.zh, zh)) { l.zh = zh; y = 1; } n += y; }); return n;
+/* A lesson from before: the same check and the same corrections. Approved items are never touched. */
+async function recheck(l, p) {
+  await keep({ why: `Checking “${p.title}”, which was made before.` }); const g0 = await app.get('graphs/' + p.id); if (!g0) throw new Error('This lesson did not load.'); const G = new K.Graph(g0.nodes, app.char), r = await readStory(G, l), pic = V.pictures(G, D.chars), left = [...r.v.notes, ...r.left, ...pic.left];
+  const far = await app.get('graphs/' + p.id), o = app.project && app.project(); if (!far || far.rev !== g0.rev || o && o.m.id === p.id) throw new Error('You were changing this lesson, so its check was left for later.');
+  const m = Object.assign({}, p, { review: checked(r.v, left) }); await app.save('graphs/' + p.id, { nodes: G.n, rev: (g0.rev || 1) + 1 }); app.summary(m, G); await app.save('projects/' + p.id, m); const i = D.projects.findIndex(x => x.id === p.id); if (i >= 0) D.projects[i] = m; return { pid: p.id, title: m.title, fixed: r.n + pic.fixed, left };
 }
-async function slides(l) { await keep({ why: `Making the slides for Form ${l.form}, ${l.t}.` }); const r = await BQ.slidemaker.make(l.id, q => request('slides', q.prompt, { system: q.system, fmt: 'json' }), HOUSE); const now = await app.get('decks/' + l.id); if (hasDeck(now, l.id)) return []; await app.saveDeck(l.id, Object.assign({ deck: null, old: [] }, now, { draft: r.deck, opts: r.opts, at: Date.now() })); return r.bad; }
+const askDeck = q => request('slides', q.prompt, { system: q.system, fmt: 'json' });
+async function readDeck(l, deck, opts) { const o = await request('check', V.deckPrompt(deck, l, official(l), D.chars), { json: true }), v = V.verdict(o, l, official(l)), a = V.applyDeck(l.id, deck, o, opts); return { v, deck: a.deck, n: a.n }; }
+async function slides(l) {
+  await keep({ why: `Making the slides for Form ${l.form}, ${l.t}.` }); let r = await BQ.slidemaker.make(l.id, askDeck, HOUSE), c = null, stop = null;
+  try { c = await readDeck(l, r.deck, r.opts); if (c.v.bad) { r = await BQ.slidemaker.make(l.id, askDeck, HOUSE + ' An earlier deck failed for these reasons: ' + c.v.notes.join(' ')); c = null; c = await readDeck(l, r.deck, r.opts); } } catch (e) { if (e.halt) stop = e; else console.warn(e); }
+  const now = await app.get('decks/' + l.id); if (hasDeck(now, l.id)) return { left: [], fixed: 0, stop }; const left = [...(c ? c.v.notes : []), ...r.bad];
+  await app.saveDeck(l.id, Object.assign({ old: [] }, now, { deck: null, draft: c ? c.deck : r.deck, opts: r.opts, at: Date.now() }, c ? { review: checked(c.v, left) } : {})); return { left, fixed: c ? c.n : 0, stop };
+}
+async function recheckDeck(l, d) {
+  await keep({ why: `Checking the slides for Form ${l.form}, ${l.t}, which were made before.` }); const opts = Object.assign({}, BQ.slidemaker.START, d.opts), c = await readDeck(l, d.draft, opts), left = [...c.v.notes, ...BQ.slidemaker.problems(l.id, c.deck, opts)], now = await app.get('decks/' + l.id); if (!now || JSON.stringify(now.draft) !== JSON.stringify(d.draft)) throw new Error('You were changing these slides, so their check was left for later.');
+  const { id, ...rec } = d; await app.saveDeck(l.id, Object.assign(rec, { draft: c.deck, review: checked(c.v, left) }, c.n ? { old: [d.draft, ...(d.old || [])].slice(0, 5) } : {})); return { left, fixed: c.n };
+}
 
 /* ---------- the run ---------- */
-async function next() { const list = await app.store.list('projects'), decks = Object.fromEntries((await app.store.list('decks')).map(d => [d.id, d])), open = app.project && app.project(); for (const l of ORDER()) { if (st.bad[l.id] || open && open.m.lesson === l.id) continue; const s = !written(list, l.id), k = !hasDeck(decks[l.id], l.id); if (s || k) return { l, s, k, list: list.sort((a, b) => b.at - a.at) }; } return null; }
+async function next() { const list = await app.store.list('projects'), decks = Object.fromEntries((await app.store.list('decks')).map(d => [d.id, d])), open = app.project && app.project(); for (const l of ORDER()) { if (st.bad[l.id] || open && open.m.lesson === l.id) continue; const p = list.find(p => p.lesson === l.id && p.cover), d = decks[l.id], j = { l, s: !p, k: !hasDeck(d, l.id), rs: p && !p.review && !p.pub && !p.sample ? p : null, rk: d && d.draft && !d.review ? d : null }; if (j.s || j.k || j.rs || j.rk) return Object.assign(j, { list: list.sort((a, b) => b.at - a.at) }); } return null; }
 async function work() {
   live = true;
   try {
     await save({ run: ME, dev: DEV, on: true, why: 'Starting.' });
     for (;;) {
       let j; for (let i = 0; !j; i++) try { j = await next(); if (!j) break; } catch (e) { if (i > 30) throw e; await rest(6e4, 'The studio did not answer. Trying again soon.'); } if (!j) throw halt('Finished: every lesson in the plan has a story and slides.'); const e = { id: j.l.id, form: j.l.form, w: j.l.w, t: j.l.t, at: 0, notes: [] };
-      try { if (j.s) { const r = await story(j.l, j.list); Object.assign(e, { pid: r.pid, title: r.title }); e.notes.push(...r.left); st.n++; if (r.stop) throw r.stop; } if (j.k) { const b = await slides(j.l); e.deck = 1; e.notes.push(...b.map(x => 'Slides: ' + x)); } st.row = 0; }
-      catch (x) { if (x.halt) { if (e.pid) st.log = [Object.assign(e, { at: Date.now() }), ...st.log].slice(0, 60); throw x; } console.warn(x); e.fail = x.message; st.bad[j.l.id] = (st.bad[j.l.id] || 0) + 1; st.row++; }
-      e.at = Date.now(); e.notes = e.notes.slice(0, 6); st.log = [e, ...st.log].slice(0, 60); await keep({});
+      const note = (r, what) => { if (r.fixed) e.notes.push(`${what}: ${r.fixed} corrected`); e.notes.push(...r.left); if (r.stop) throw r.stop; };
+      try { if (j.s || j.rs) { const r = j.s ? await story(j.l, j.list) : await recheck(j.l, j.rs); Object.assign(e, { pid: r.pid, title: r.title }); if (j.s) st.n++; else e.re = 1; note(r, 'Story'); } if (j.k || j.rk) { const r = j.k ? await slides(j.l) : await recheckDeck(j.l, j.rk); e.deck = 1; note(r, 'Slides'); } st.row = 0; }
+      catch (x) { if (x.halt) { if (e.pid || e.deck) st.log = [Object.assign(e, { at: Date.now() }), ...st.log].slice(0, 60); throw x; } console.warn(x); e.fail = x.message; st.bad[j.l.id] = (st.bad[j.l.id] || 0) + 1; st.row++; }
+      e.at = Date.now(); e.notes = e.notes.slice(0, 8); st.log = [e, ...st.log].slice(0, 60); await keep({});
       if (st.row > 1) { st.row = 0; throw halt('Paused, because two lessons in a row failed. The last reason: ' + e.fail); }
     }
-  } catch (e) { if (!e.halt) console.warn(e); if (!e.quiet) { let why = e.halt ? e.message : 'Paused, because something went wrong: ' + e.message; if (e.done && D.set.limits.day > I.LIMITS.day) { const set = await app.get('settings/studio'); if (set && set.limits) { D.set.limits.day = set.limits.day = I.LIMITS.day; await app.save('settings/studio', set); why += ` The daily limit is back to ${I.LIMITS.day} requests.`; } } try { await save({ on: false, run: '', why }); } catch (x) { Object.assign(st, { on: false, why }); } } }
+  } catch (e) { if (!e.halt) console.warn(e); if (!e.quiet) { let why = e.halt ? e.message : 'Paused, because something went wrong: ' + e.message; if (e.money || !e.halt || /^Paused, because|^Finished/.test(why)) tell(why); try { await save({ on: false, run: '', why }); } catch (x) { Object.assign(st, { on: false, why }); } } }
   finally { live = false; show(); }
 }
 /* One window at a time. The lock also asks the browser not to put this tab to sleep. */
 function run() { const L = navigator.locks; return L ? L.request('bq-auto', { ifAvailable: true }, k => k ? work() : toast('Another tab is already making lessons.')) : work(); }
 const elsewhere = () => st && st.on && !live && st.dev !== DEV && Date.now() - st.beat < FRESH;
 app.autoInit = async () => { if (!BQ.server) return; await load(); if (!st.on || !BQ.server.me.provider) return show(); if (elsewhere()) { await new Promise(r => setTimeout(r, FRESH - (Date.now() - st.beat) + 5e3)); await load(); if (!st.on || elsewhere()) return show(); } run(); };
-act.autogo = async () => { await load(); if (elsewhere()) return toast('It is already running in another window.'); D.use = await app.get(usagePath()) || {}; if (st.used == null) st.used = Math.round(spentRm() * 100) / 100; st.row = 0; st.bad = {}; run(); };
+act.autogo = async () => { await load(); if (elsewhere()) return toast('It is already running in another window.'); D.use = await app.get(usagePath()) || {}; if (st.used == null) st.used = Math.round(spentRm() * 100) / 100; st.row = 0; st.bad = {}; st.alert = ''; st.near = false; document.title = TITLE; try { if (g.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) { /* not offered here */ } run(); };
 act.autostop = async () => { st.on = false; const far = await app.get(PATH) || {}; await app.save(PATH, Object.assign(far, { on: false, why: 'Paused.' })); st.why = 'Pausing. The step it is on finishes first.'; app.render(); };
 act.autoload = async () => { await load(); app.render(); };
 chg.autocap = async v => { const cap = Math.max(1, Math.min(D.set.limits.rm, Math.round(+v || 60))); st.cap = cap; const far = await app.get(PATH) || K.clone(st); await app.save(PATH, Object.assign(far, { cap })); app.render(); };
 
 /* ---------- the page ---------- */
 const money = () => `RM${(st.used == null ? spentRm() : st.used).toFixed(2)} of RM${st.cap}`;
-app.autoBar = () => st && st.on ? `<section class="next"><div><b>${live ? 'Gemini is making lessons' : 'Automatic lessons are on'}</b><p>${h(st.why)} ${money()} used.</p></div>${btn('Show me', 'nav', { v: 'auto' }, 's')}</section>` : '';
+app.autoBar = () => st && st.alert ? `<section class="next"><div><b>Automatic lessons</b><p>${h(st.alert)}</p></div>${btn('Show me', 'autoseen', {}, 'go')}</section>` : st && st.on ? `<section class="next"><div><b>${live ? 'Gemini is making lessons' : 'Automatic lessons are on'}</b><p>${h(st.why)} ${money()} used.</p></div>${btn('Show me', 'nav', { v: 'auto' }, 's')}</section>` : '';
+/* What the check could not put right waits here for the teacher */
+const line = v => v.notes.map(n => `<li>${h(n)}</li>`).join('');
+const needs = () => { const P = D.projects.filter(p => p.review && !p.review.ok && !p.pub), K2 = Object.entries(D.decks).filter(([, d]) => d.draft && d.review && !d.review.ok); if (!P.length && !K2.length) return ''; return `<section class="card stack"><h2>Needs your eye (${P.length + K2.length})</h2>${P.slice(0, 40).map(p => `<div class="row"><div><b>${h(p.title)}</b> <small>Form ${p.form}, Week ${p.week}</small><ul>${line(p.review)}</ul></div><span class="sp"></span>${btn('Open', 'open', { id: p.id }, 's')}</div>`).join('')}${K2.slice(0, 40).map(([id, d]) => `<div class="row"><div><b>Slides: ${h((app.lesson(id) || {}).t || id)}</b> <small>${h(id)}</small><ul>${line(d.review)}</ul></div><span class="sp"></span>${btn('Slides', 'maker', { id }, 's')}</div>`).join('')}</section>`; };
+app.reviewBox = m => m.review && !m.pub ? `<details class="card"${m.review.ok ? '' : ' open'}><summary>${m.review.ok ? 'Gemini and the studio checked this lesson and found nothing left to correct' : 'The check found things for you to look at'}</summary><p>${m.review.std.map(([c, ok]) => `${h(c)}: ${({ yes: 'covered', partly: 'partly covered', no: 'not covered', unsure: 'not sure' })[ok]}`).join('. ') || 'This grammar lesson has no listed standard'}.</p>${m.review.notes.length ? `<ul>${line(m.review)}</ul>` : ''}<small>${time(m.review.at)}. Please still read it before you approve it.</small></details>` : '';
 app.views.auto = () => {
   if (!BQ.server || !BQ.server.me.provider) return `<h1>Automatic lessons</h1><div class="card"><p>Add your Gemini key in Usage and limits first.</p></div>`; if (!st) { load().then(() => app.render()); return '<p>Opening…</p>'; }
   const used = st.used == null ? spentRm() : st.used, away = st.on && !live && st.run !== ME && Date.now() - st.beat < FRESH, O = ORDER(), n = O.filter(l => written(D.projects, l.id)).length, k = O.filter(l => hasDeck(D.decks[l.id], l.id)).length, u = D.use, L = D.set.limits;
-  return `<h1>Automatic lessons</h1><section class="card stack"><p>Gemini goes through your weekly plan by itself. For each lesson it invents a story, checks it, writes it again if it has faults, corrects the language, and makes the slides. Lessons you already have are skipped.</p>
+  return `<h1>Automatic lessons</h1><section class="card stack"><p>Gemini goes through your weekly plan by itself. For each lesson it writes a story and slides, checks both against the topic, the official DSKP standards, the level and the Mandarin, and corrects them. The studio also measures every comic panel, so that no bubble covers a face or leaves the picture. Lessons you already have are checked, not made again.</p>
   <div class="row"><b>${st.on ? live ? 'Working' : away ? 'Working in another window' : 'Waiting to go on' : 'Not running'}</b><span class="sp"></span>${st.on ? btn('Pause', 'autostop', {}, 'go') : btn(st.log.length ? 'Go on' : 'Start', 'autogo', {}, 'go')}${away ? btn('Refresh', 'autoload', {}) : ''}</div>${st.why ? `<p role="status">${h(st.why)}</p>` : ''}
-  <div class="row"><b>${money()}</b><span class="sp"></span><small>Today ${(u.days || {})[I.today()] || 0} of ${L.day} requests, this month ${u.calls || 0} of ${L.month}</small></div><div class="bar ${used / st.cap >= .8 ? 'warn' : ''}"><i style="width:${Math.min(100, used / st.cap * 100)}%"></i></div>
-  <div class="row"><label class="f">Stop this run at (RM)<input type="number" min="1" max="${L.rm}" id="autocap" data-c="autocap" value="${st.cap}"></label>${btn('Change the daily limit', 'nav', { v: 'use' }, 's')}</div>
-  <small>Keep this tab open and the computer awake. You can use other tabs. If the tab closes, open the studio again and it goes on from the same lesson. A lesson usually takes 3 to 5 requests, and at the daily limit it waits until after midnight. Everything stays a draft until you approve it. No voices, music or video are made.</small></section>
-  <section class="card stack"><div class="row"><h2>Made so far</h2><span class="sp"></span><small>${n} stories and ${k} slide decks of ${O.length} lessons</small></div>${st.log.length ? st.log.map(e => `<div class="row"><div><b>${h(e.title || e.t)}</b><br><small>Form ${e.form}, Week ${e.w}, ${time(e.at)}. ${e.fail ? 'Not finished: ' + h(e.fail) : [e.pid && 'Story', e.deck && 'Slides'].filter(Boolean).join(' and ') + '.'} ${h(e.notes.join('. '))}</small></div><span class="sp"></span>${e.pid ? btn('Open', 'open', { id: e.pid }, 's') : ''}${e.deck ? btn('Slides', 'maker', { id: e.id }, 's') : ''}</div>`).join('') : '<p class="soft">Nothing yet.</p>'}</section>`;
+  <div class="row"><b>${money()}</b><span class="sp"></span><small>${u.calls || 0} requests this month, with no limit on the number</small></div><div class="bar ${used / st.cap >= .8 ? 'warn' : ''}"><i style="width:${Math.min(100, used / st.cap * 100)}%"></i></div>
+  <div class="row"><label class="f">Stop this run at (RM)<input type="number" min="1" max="${L.rm}" id="autocap" data-c="autocap" value="${st.cap}"></label></div>
+  <small>Keep this tab open and the computer awake. You can use other tabs. If the tab closes, open the studio again and it goes on from the same lesson. When the money is nearly used up, and when it stops, you get an alert here and a notice on this computer. Everything stays a draft until you approve it. No voices, music or video are made.</small></section>
+  ${needs()}<section class="card stack"><div class="row"><h2>Made so far</h2><span class="sp"></span><small>${n} stories and ${k} slide decks of ${O.length} lessons</small></div>${st.log.length ? st.log.map(e => `<div class="row"><div><b>${h(e.title || e.t)}</b><br><small>Form ${e.form}, Week ${e.w}, ${time(e.at)}. ${e.fail ? 'Not finished: ' + h(e.fail) : [e.pid && 'Story', e.deck && 'Slides'].filter(Boolean).join(' and ') + (e.re ? ', checked again.' : '.')} ${h(e.notes.map(x => x.replace(/\.$/, '')).join('. '))}</small></div><span class="sp"></span>${e.pid ? btn('Open', 'open', { id: e.pid }, 's') : ''}${e.deck ? btn('Slides', 'maker', { id: e.id }, 's') : ''}</div>`).join('') : '<p class="soft">Nothing yet.</p>'}</section>`;
 };
 BQ.auto = { faults, order: ORDER };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

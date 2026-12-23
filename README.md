@@ -23,7 +23,7 @@ Never put a key or password in the repository or in a chat.
 
 ## Automatic lessons
 
-In **Automatic lessons**, Gemini goes through the weekly plan by itself: one story and one slide deck for each lesson, checked by rule, written again if it has faults, and corrected. It runs in one open studio tab, goes on from the same place after the tab is closed, waits at the daily limit, and stops at the ringgit you set. Everything stays a draft.
+In **Automatic lessons**, Gemini goes through the weekly plan by itself: one story and one slide deck for each lesson, checked against its topic, the official standards, the level and the Mandarin, and corrected. Comic panels are measured, so that bubbles stay off faces and inside the picture. What still fails is listed under **Needs your eye**. It runs in one open studio tab, goes on from the same place after the tab is closed, and stops with an alert at the ringgit you set or when your Gemini credit runs out. Requests are not limited; only money is. Everything stays a draft.
 
 ## Run it on your computer
 

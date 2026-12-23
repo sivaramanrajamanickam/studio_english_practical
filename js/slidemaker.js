@@ -174,5 +174,5 @@ async function make(id, ask, wish) {
   const go = async p => { const d = balance(clean(read(await ask({ system: SYSTEM, prompt: p }))), o.mins); return { deck: d, bad: problems(id, d, o), opts: Object.assign(copy(o), { prompt: '' }) }; }, a = await go(prompt(id, o, BQ.DECKS[o.guide]));
   if (!a.bad.length) return a; try { const b = await go(fixPrompt(a.deck, a.bad)); return b.bad.length < a.bad.length ? b : a; } catch (e) { if (e.halt) throw e; return a; }
 }
-BQ.slidemaker = { open, make, prompt, clean, read, balance, problems, SYSTEM, START };
+BQ.slidemaker = { open, make, fields, setAt, prompt, clean, read, balance, problems, SYSTEM, START };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
