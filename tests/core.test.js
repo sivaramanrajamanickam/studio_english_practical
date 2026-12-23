@@ -1,6 +1,6 @@
 /* Run: node --test tests/  (Node 20 or newer, nothing to install) */
 const test = require('node:test'), A = require('node:assert/strict');
-['curriculum', 'scheme', 'core', 'art', 'world', 'samples'].forEach(f => { try { require('../js/' + f + '.js'); } catch (e) { if (!/scheme/.test(f)) throw e; } });
+['curriculum', 'scheme', 'core', 'art', 'world', 'samples', 'level'].forEach(f => { try { require('../js/' + f + '.js'); } catch (e) { if (!/scheme/.test(f)) throw e; } });
 const { core: K, CUR, CAST, SAMPLES } = globalThis.BQ;
 const chars = () => Object.fromEntries(K.clone(CAST).map(c => [c.id, c]));
 const make = f => { const ch = chars(), G = new K.Graph({}, id => ch[id]); K.fromScript(G, SAMPLES[f], { by: 'studio' }); G.put({ type: 'plan', d: { steps: K.PLAN } }); K.complete(G); K.complete(G, ['clip']); return { G, ch }; };
@@ -120,3 +120,14 @@ test('a story is measured for length, places, action, moral and a writing guide,
   const v = V.verdict({ topic: { fits: 'yes' }, level: { fits: 'yes' }, story: [{ rule: 'problem', fits: 'no', why: 'Nobody wants anything.' }] }, l, []); A.ok(v.flat); A.equal(v.notes.length, 1); A.equal(BQ.writes({ t: 'Articles (a, an, the)', sp: ['3.1.1'] }), false);
 });
 
+test('hard words are counted, lost speakers come back, and small faults in an answer are mended', () => {
+  const L = BQ.level, ch = Object.fromEntries(BQ.CAST.map(c => [c.id, c])), P = (require('../js/store.js'), BQ.unwrap);
+  ['subterranean', 'gelatinous', 'obsidian', 'cumbersome', 'neutralise'].forEach(w => A.ok(L.isHard(w), w)); ['understanding', 'classmates', 'interestingly', 'photographs', 'politely', 'jumped'].forEach(w => A.ok(!L.isHard(w), w));
+  A.deepEqual(L.hard([['s0.l0', 'The neutralised slime and Subterranea.']], 'neutralise', 4).words, []);
+  const S = { title: 'T', scenes: [{ title: 'A', cast: [{ id: 'jun', x: 420 }], lines: [{ who: 'Mei', kind: 'narration', en: 'I found it!', zh: '我找到了！' }, { who: 'jun', en: 'Good.', zh: '好。' }, { who: 'Nobody', en: 'I am lost.', zh: '我迷路了。' }, { who: '', kind: 'narration', en: 'It rained.', zh: '下雨了。' }], prose: [] }] };
+  const s = BQ.ai.cleanScript(S, 1, ch); A.deepEqual(s.scenes[0].cast.map(c => c.id), ['jun', 'mei']); A.equal(s.scenes[0].lines[0].kind, 'speech');
+  const G = new K.Graph({}, id => ch[id]); K.fromScript(G, s, { by: 'ai' }); K.complete(G); A.equal(BQ.review.lost(G).length, 1); A.equal(BQ.review.applyStory(G, { issues: [{ id: 's0.l2', who: 'mei' }] }, 1, []).n, 1); A.equal(BQ.review.lost(G).length, 0); A.deepEqual(K.impact(G), []);
+  const l = { id: 'x', form: 4, t: 'Articles', u: '', sp: [] }, W = 'subterranean gelatinous multifaceted cumbersome overarching neutralise incomprehensible extraordinary magnificent sophisticated deteriorate catastrophic insurmountable'.split(' '), sc = G.one('scene'); G.edit(sc.id, { prose: [{ en: W.join(' '), zh: '字' }] }); const r = BQ.review.rich(G, l); A.match(r.fix.join(' '), /13 words.*subterranean \(s0\.p0\)/); G.edit(sc.id, { prose: [{ en: W.join(' ') + ' ' + W.map(w => w + 'ness ' + 'anti' + w).join(' '), zh: '字' }] }); A.match(BQ.review.rich(G, l).redo.join(' '), /too hard for Form 4/);
+  A.deepEqual(P('{"a":[1,2,],"b":{"c":"x\ny"}}'), { a: [1, 2], b: { c: 'x y' } }); A.deepEqual(P('{"a":[{"b":1},{"b":2}'), { a: [{ b: 1 }, { b: 2 }] }); A.throws(() => P('{"a":["one","tw'), /incomplete/); A.match(BQ.ai.brit('We traveled and leveled.'), /travelled and levelled/);
+  A.match(BQ.review.storyPrompt(G, l, [], ch, [], 'Lost in the Static', 'Voices in the Static'), /too close to these earlier titles/);
+});
