@@ -21,6 +21,10 @@ Later pushes to `main` deploy by themselves. If Cloudflare says the project is d
 
 Never put a key or password in the repository or in a chat.
 
+## Automatic lessons
+
+In **Automatic lessons**, Gemini goes through the weekly plan by itself: one story and one slide deck for each lesson, checked by rule, written again if it has faults, and corrected. It runs in one open studio tab, goes on from the same place after the tab is closed, waits at the daily limit, and stops at the ringgit you set. Everything stays a draft.
+
 ## Run it on your computer
 
 ```

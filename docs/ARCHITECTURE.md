@@ -67,3 +67,4 @@ All need the teacher's cookie unless marked. Changes must come from the same sit
 - The animation video (`clip`) is made only when the teacher presses the button: `K.complete(G, ['clip'])`. Without it, level 6 shows the animated comic. Nothing in `worker/mcp.js` can make voices, music or video.
 - A Google voice has `src: 'google'`. Like a recording, it is never replaced by itself. Its id is made from the words, voice and style, so the same line is paid for once.
 - Money: `usage/<month>` keeps `text` and `film` (voices, music and video) in US dollars. A careful guess is added before each request and corrected afterwards. Limits are `rm`, `media` and `fx`.
+- Automatic lessons: `js/auto.js`, state in `settings/auto`. The limits are read again before every request. A web lock and a heartbeat keep it to one window.

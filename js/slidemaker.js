@@ -168,5 +168,11 @@ function open(el, x) {
   pickLesson(id); draw(); if (x.load) Promise.resolve(x.load()).then(v => { Object.keys(v || {}).forEach(k => { const r = v[k]; all[k] = Object.assign({ deck: null, draft: null, old: [] }, r); }); if (!busy && !root.contains(document.activeElement)) { pickLesson(id); } draw(); }).catch(e => { msg = 'Saved slides did not load: ' + e.message; draw(); });
   return { close: act.close };
 }
-BQ.slidemaker = { open, prompt, clean, read, balance, problems, SYSTEM, START };
+/* The same work without the screen, for the automatic lessons: one deck, checked, and corrected once when needed. */
+async function make(id, ask, wish) {
+  const o = Object.assign(copy(START), { kinds: P.lesson(id).sp && P.lesson(id).sp.some(c => c[0] === '3') ? ['vote', 'words', 'read', 'rule', 'sort', 'quiz', 'talk'] : copy(START.kinds), guide: GUIDE[id[1]], prompt: wish || '' });
+  const go = async p => { const d = balance(clean(read(await ask({ system: SYSTEM, prompt: p }))), o.mins); return { deck: d, bad: problems(id, d, o), opts: Object.assign(copy(o), { prompt: '' }) }; }, a = await go(prompt(id, o, BQ.DECKS[o.guide]));
+  if (!a.bad.length) return a; try { const b = await go(fixPrompt(a.deck, a.bad)); return b.bad.length < a.bad.length ? b : a; } catch (e) { if (e.halt) throw e; return a; }
+}
+BQ.slidemaker = { open, make, prompt, clean, read, balance, problems, SYSTEM, START };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

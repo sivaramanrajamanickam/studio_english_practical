@@ -75,3 +75,9 @@ test('prompts carry the facts that pictures already show, and Malaysian usage', 
   for (const p of [t, I.P.prose('x', 1, 'hans', '', chars), I.P.adapt('x', 1, 2, 'hans', chars), I.P.check([], 1, chars)]) { A.match(p, /中一, 中二/); A.match(p, /British spelling/); }
   A.equal(I.zhForm('我是初一的学生,他读初中一年级,她是初三学生。大年初一快乐。初一年级'), '我是中一的学生,他读中一,她是中三学生。大年初一快乐。中一'); A.equal(I.zhForm('高中一年级'), '中四');
 });
+
+test('automatic lessons follow the weekly plan and catch bad stories', () => {
+  require('../js/ai.js'); const I = BQ.ai; BQ.app = { S: {}, D: { chars: Object.fromEntries(BQ.CAST.map(c => [c.id, c])) }, act: {}, chg: {}, views: {} }; require('../js/auto.js'); const O = BQ.auto.order(); A.deepEqual(O.slice(0, 6).map(l => l.id), ['L1001', 'L2001', 'L3001', 'L4001', 'L5001', 'L1002']); A.equal(new Set(O.map(l => l.id)).size, O.length); A.equal(O.length, 630);
+  const w = n => 'word '.repeat(n) + '.', L = (en, zh) => ({ who: 'jun', en, zh }), good = () => ({ scenes: Array.from({ length: 6 }, () => ({ lines: Array.from({ length: 6 }, () => L('Jun Wei is here.', '俊伟在这里。')), prose: Array.from({ length: 10 }, () => ({ en: w(9), zh: '中文。偶尔。' })) })), questions: [1, 2, 3, 4], words: [1, 2, 3, 4, 5], std: ['1.1.1'] });
+  A.deepEqual(BQ.auto.faults(good(), 1, 6), []); const s = good(); s.scenes.pop(); s.scenes[0].lines.forEach(l => l.zh = '君威在这里。'); s.scenes[1].lines.forEach(l => l.zh = '君威'); s.scenes[2].lines.forEach(l => l.zh = '君威'); s.scenes[3].lines[0].zh = '偶不知道'; const f = BQ.auto.faults(s, 1, 6).join(' '); for (const t of [/5 scenes/, /Lee Jun Wei is 李俊伟/, /internet/]) A.match(f, t);
+});

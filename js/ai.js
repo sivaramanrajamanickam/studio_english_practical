@@ -164,5 +164,5 @@ function cleanScript(s, form, chars) {
     words: cleanWords(s.words), grammar: cleanGram(s.grammar), questions: cleanQs(s.questions, form) };
 }
 const storyText = G => { const st = G.one('story'); return (st ? 'Title: ' + st.d.title + '\n' + st.d.synopsis + '\n' : '') + G.all('scene').map((s, i) => `Scene ${i + 1}: ${s.d.title} (${s.d.bg})\n` + K.lineIds(G, s.id).map((l, k) => `${i + 1}.${k + 1} ${l.d.who || 'Narrator'}${l.d.kind === 'thought' ? ' (thinking)' : ''}: ${l.d.en}`).join('\n')).join('\n'); };
-BQ.ai = { zhForm, names, PRO, textRate, textCost, textGuess, spent, moneyGate, VOICES, voiceOf, speechStyle, speechCost, SPEECH, MUSIC, tunePrompt, soundIn, FILM, filmCost, filmGate, AI, P, gate, count, LIMITS, today, cleanScript, cleanProse, cleanWords, cleanGram, cleanQs, storyText, str };
+BQ.ai = { BOOK, zhForm, names, PRO, textRate, textCost, textGuess, spent, moneyGate, VOICES, voiceOf, speechStyle, speechCost, SPEECH, MUSIC, tunePrompt, soundIn, FILM, filmCost, filmGate, AI, P, gate, count, LIMITS, today, cleanScript, cleanProse, cleanWords, cleanGram, cleanQs, storyText, str };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
