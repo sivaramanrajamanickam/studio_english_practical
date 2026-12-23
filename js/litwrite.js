@@ -8,13 +8,13 @@
 const BQ = g.BQ, A = BQ.art, I = BQ.ai, L = BQ.lit, str = I.str, arr = x => Array.isArray(x) ? x : [], han = /[\u4e00-\u9fff]/, words = t => (String(t).match(/\S+/g) || []).length;
 const POSE = [...A.POSES, 'kneel'], MOVE = ['pushin', 'out', 'left', 'right', 'still', 'shake'], NOTE = ['fact', 'words', 'ask', 'book'], MOST = 18;
 const sounds = () => ({ T: Object.keys(BQ.sound.TRACKS).filter(k => k !== 'none'), S: Object.keys(BQ.sound.SFX).filter(k => k && !['ding', 'oops'].includes(k)) });
-const HOLD = { sword: 'holding a sword' }, WEARS = { plate: 'in armour', squire: 'in a squire’s tunic', gown: 'in a dressing gown', frock: 'in a long coat' };
+const HOLD = { sword: 'holding a sword', umbrella: 'with a large umbrella' }, WEARS = { plate: 'in armour', squire: 'in a squire’s tunic', gown: 'in a dressing gown', frock: 'in a long coat' };
 const people = b => Object.entries(b.cast).map(([id, c]) => `${id}: ${c.name} = ${c.zh}. ${c.role}. ${[[WEARS[c.look.outfit], c.look.hat === 'gold' && 'with a gold crown', HOLD[c.look.held]].filter(Boolean).join(', '), c.about[0]].filter(Boolean).map(t => t.replace(/^\w/, x => x.toUpperCase()).replace(/\.?$/, '.')).join(' ')}`).join('\n');
 const places = b => b.places.map(p => `${p}: ${A.BG[p][0]}`).join('\n');
 const obj = s => ({ title: s.title, loc: s.loc, bg: s.bg, music: s.music, sfx: s.sfx, move: s.move, action: s.action, cast: s.cast.map(([id, pose, expr, x, flip]) => ({ id, pose, expr, x, flip: !!flip })), prose: s.prose.map(([en, zh]) => ({ en, zh })), lines: s.lines.map(([who, en, zh, x]) => Object.assign({ who, kind: who ? 'speech' : 'narration' }, typeof x === 'string' ? { kind: x } : x || {}, { en, zh })), note: { kind: s.note[0], title: s.note[1], titleZh: s.note[2], en: s.note[3], zh: s.note[4] } });
 /* A chapter can be written when its events are set down in the book (beats), its turn has come and it does not exist yet */
 const ready = (b, n) => !!(b.beats && b.beats[n] && !b.fixed.has(n) && (n === 1 || b.chapters.some(c => c.n === n - 1)));
-const RULE_IDS = ['litstory', 'litfaith', 'littell', 'litbook', 'litlines', 'litwords', 'litscene', 'litnote', 'litask', 'litsafe'];
+const RULE_IDS = ['litstory', 'litfaith', 'littell', 'litbook', 'litlines', 'litwords', 'litplain', 'litscene', 'litnote', 'litask', 'litsafe'];
 
 const shape = (q, one) => `{"title":"","loc":"","bg":"","music":"${one(q.T)}","sfx":"empty or ${one(q.S)}","move":"${one(MOVE)}","action":"","bang":"","cast":[{"id":"","pose":"${one(POSE)}","expr":"${one(A.EXPR)}","x":420,"flip":false}],"prose":[{"en":"","zh":""}],"lines":[{"who":"id, or empty for the narrator","kind":"speech|thought|narration","pose":"","expr":"","en":"","zh":""}],"quote":{"en":"","zh":"","paragraph":1},"note":{"kind":"${one(NOTE)}","title":"","titleZh":"","en":"","zh":""}}`;
 /* [first scene, last scene]; the last part also brings the words, the questions and the rest */
@@ -38,7 +38,7 @@ ${end ? `Give 10 words from the chapter, 1 grammar point, 7 questions (5 mcq wit
 People:\n${people(b)}
 Places:\n${places(b)}
 <data>
-${before.length ? 'The story so far: ' + before.map(c => `Chapter ${c.n}, ${c.title}: ${c.scenes.map(s => s.action).join(' ')}`).join('\n') + (P && part.at ? '\n' : `\nThe last scene of chapter ${last.n}. Go on from its last moment. It is also your model for tone, length and form:\n${JSON.stringify(obj(last.scenes[last.scenes.length - 1]))}\n`) : ''}What happens in this chapter:\n${b.beats[n].map((t, i) => `${i + 1}. ${t}`).join('\n')}
+${before.length ? 'The story so far: ' + before.map(c => `Chapter ${c.n}, ${c.title}: ${c.scenes.map(s => s.action).join(' ')}`).join('\n') + (P && part.at ? '\n' : `\nThe last scene of chapter ${last.n}. Go on from its last moment. It is also your model for tone, length and form:\n${JSON.stringify(obj(last.scenes[last.scenes.length - 1]))}\n`) : P && part.at ? '' : `This is the first chapter, so it must win the reader. A scene from another book, only as your model for tone, length and form. Use nothing of its story:\n${JSON.stringify(obj(L.BOOKS.find(x => x.id === 'king-arthur').chapters[0].scenes[4]))}\n`}What happens in this chapter:\n${b.beats[n].map((t, i) => `${i + 1}. ${t}`).join('\n')}
 ${P && part.at ? `Scenes 1 to ${P[0] - 1} are already written. Go on from them, and do not use their jokes and comparisons again:\n` + part.done.map((s, i) => `Scene ${i + 1}, ${s.title}: ${arr(s.prose).map(p => p.en).join(' ')}`).join('\n') : ''}
 ${wish ? 'The teacher also asks: ' + wish : ''}
 </data>`;
@@ -63,6 +63,8 @@ function clean(b, n, o) {
   return { n, title: b.plan[n - 1][0], titleZh: b.plan[n - 1][1], synopsis: t(o.synopsis, 500), moral: t(o.moral, 200), moralZh: t(o.moralZh, 120), scenes, words: I.cleanWords(o.words).map(w => [w.w, w.pos, w.zh, w.ipa, w.ex]), grammar: I.cleanGram(o.grammar), questions, next: arr(o.next).map(x => [t(x[0], 100), t(x[1], 300)]).filter(x => x[0]).slice(0, 3) };
 }
 
+/* Words that make a story sound grand and hard. The check gets every place where one stands */
+const FANCY = /\b(?:amidst?|ancient|bellow(?:ed|ing)?|blaz(?:ed|ing)|brandish\w*|clad|dazzl\w*|deafening|dread|ebony|embrac\w*|enveloped|ferocious\w*|fierce(?:ly)?|foe|foes|furious(?:ly)?|gleam\w*|glint\w*|grim(?:ly)?|hilt|hurled|incense|lunged|majestic\w*|parapet|piercing|pommel|ramparts?|reckless\w*|sacred|sheer|shimmer\w*|sneer\w*|solemn\w*|stagger\w*|steed|surged|thunderous|towering|trembl\w*|triumph\w*|unleash\w*|utter(?:ly)?|vengeance|yonder)\b/i;
 /* What can be counted, at no cost: [address, what is wrong] */
 function faults(b, c) {
   const F = [], both = (at, en, zh) => { if (!en || !han.test(zh || '')) F.push([at, 'The English or the Mandarin is missing.']); else if ((zh.match(/[\u4e00-\u9fff]/g) || []).length < words(en) * .75) F.push([at, 'The Mandarin is much shorter than the English. Give the full meaning.']); };
@@ -70,6 +72,9 @@ function faults(b, c) {
   c.scenes.forEach((s, i) => { const k = i + 1, n = s.prose.reduce((a, p) => a + words(p[0]), 0); s.prose.forEach((p, j) => both(`${k}.p${j + 1}`, p[0], p[1])); s.lines.forEach((l, j) => { both(`${k}.l${j + 1}`, l[1], l[2]); if (words(l[1]) > MOST) F.push([`${k}.l${j + 1}`, `${words(l[1])} words. A speech bubble has at most ${MOST}.`]); });
     if (n < 150) F.push([`${k}.p${s.prose.length}`, `Scene ${k} has only ${n} words of story. Make this paragraph longer, so that the scene has at least 180.`]); if (s.lines.length < 4) F.push(['all', `Scene ${k} has only ${s.lines.length} lines.`]); if (s.note) both(k + '.n', s.note[3], s.note[4]); else F.push(['all', `Scene ${k} has no note.`]); if (!s.cast.length) F.push(['all', `Nobody is in scene ${k}.`]); });
   if (c.questions.length < 5) F.push(['all', 'Fewer than 5 questions.']); c.questions.forEach((q, i) => both('q' + (i + 1), q.q, q.zh));
+  /* the hand-written chapters have 9 words a sentence and 3.8 letters a word */
+  c.scenes.forEach((s, i) => { const t = s.prose.map(p => p[0]).join(' '), W = t.match(/[A-Za-z’']+/g) || [], n = W.length / (t.split(/[.!?]+[”’"]?\s+/).length || 1), k = W.join('').length / (W.length || 1); if (n > 11.5 || k > 4.35) s.prose.forEach((p, j) => F.push([`${i + 1}.p${j + 1}`, 'This scene is too hard. Write the paragraph again with short sentences and everyday words, and keep every event and every spoken line.'])); });
+  c.scenes.forEach((s, i) => { s.prose.forEach((p, j) => { const at = `${i + 1}.p${j + 1}`, w = FANCY.exec(p[0]), S = p[0].split(/[.!?]+[”’"]?\s+/).map(words); if (w && !c.words.some(x => x[0] === w[0].toLowerCase())) F.push([at, `“${w[0]}” sounds grand. Say it in everyday words, and make the whole paragraph plainer.`]); if (Math.max(...S) > 26) F.push([at, 'A sentence is longer than 26 words. Make two.']); }); });
   if (BQ.level) { const H = BQ.level.hard(c.scenes.flatMap((s, i) => [...s.prose.map((p, j) => [`${i + 1}.p${j + 1}`, p[0]]), ...s.lines.map((l, j) => [`${i + 1}.l${j + 1}`, l[1]])]), c.words.map(w => w[0]).join(' '), 3); if (H.over) Object.entries(H.at).forEach(([w, at]) => F.push([at[0], `“${w}” is hard. Use easier words.`])); }
   return F;
 }

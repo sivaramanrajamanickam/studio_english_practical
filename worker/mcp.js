@@ -14,6 +14,8 @@ import '../js/litart-arthur.js';
 import '../js/lit.js';
 import '../js/books/red-headed-league.js';
 import '../js/books/king-arthur.js';
+import '../js/books/blue-cross.js';
+import '../js/books/hound.js';
 import '../js/litwrite.js';
 import { db, sha, award, step, ask, Fault } from './index.js';
 import SLIDES from '../docs/SLIDES.md';
