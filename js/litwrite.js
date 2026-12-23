@@ -38,7 +38,7 @@ ${end ? `Give 10 words from the chapter, 1 grammar point, 7 questions (5 mcq wit
 People:\n${people(b)}
 Places:\n${places(b)}
 <data>
-${before.length ? 'The story so far: ' + before.map(c => `Chapter ${c.n}, ${c.title}: ${c.scenes.map(s => s.action).join(' ')}`).join('\n') + `\nThe last scene of chapter ${last.n}. Go on from its last moment. It is also your model for tone, length and form:\n${JSON.stringify(obj(last.scenes[last.scenes.length - 1]))}\n` : ''}What happens in this chapter:\n${b.beats[n].map((t, i) => `${i + 1}. ${t}`).join('\n')}
+${before.length ? 'The story so far: ' + before.map(c => `Chapter ${c.n}, ${c.title}: ${c.scenes.map(s => s.action).join(' ')}`).join('\n') + (P && part.at ? '\n' : `\nThe last scene of chapter ${last.n}. Go on from its last moment. It is also your model for tone, length and form:\n${JSON.stringify(obj(last.scenes[last.scenes.length - 1]))}\n`) : ''}What happens in this chapter:\n${b.beats[n].map((t, i) => `${i + 1}. ${t}`).join('\n')}
 ${P && part.at ? `Scenes 1 to ${P[0] - 1} are already written. Go on from them, and do not use their jokes and comparisons again:\n` + part.done.map((s, i) => `Scene ${i + 1}, ${s.title}: ${arr(s.prose).map(p => p.en).join(' ')}`).join('\n') : ''}
 ${wish ? 'The teacher also asks: ' + wish : ''}
 </data>`;
