@@ -28,6 +28,8 @@ const own = s => s.prose.map(p => p[0].replace(/“[^”]*”/g, ' ')).join(' ')
 const model = (b, at) => { const x = b.fixed.has(1) ? b : L.BOOKS.find(x => x.id === 'king-arthur'), M = x.chapters.find(c => c.n === 1).scenes.filter(s => storyWords(s) >= 175 && s.prose.length === 4).sort((p, q) => me(q) - me(p)); return M[at % M.length]; };
 /* names of places and things that must be the same in every chapter of a book */
 const named = b => b.names ? '\nPlaces and things, always with this Mandarin name: ' + Object.entries(b.names).map(x => x.join(' = ')).join('; ') : '';
+/* what a book never changes: the family, the clothes, who can be where */
+const facts = b => b.facts ? '\nFacts that never change: ' + b.facts.join('; ') + '.' : '';
 function prompt(b, n, wish, part) {
   const before = b.chapters.filter(c => c.n < n).sort((x, y) => x.n - y.n), last = before[before.length - 1], q = sounds(), one = o => o.join('|'), at = part ? part.at : 0, told = c => c.scenes.map((s, i) => s.action || (b.beats[c.n] || [])[i] || s.title).join(' ');
   const used = [...before.flatMap(c => c.scenes), ...(part ? part.done : [])].map(s => s.note && (Array.isArray(s.note) ? s.note[2] : s.note.titleZh)).filter(Boolean);
@@ -45,7 +47,7 @@ ${RULE_IDS.map(I.rule).filter(Boolean).map(t => '- ' + t).join('\n')}
 - "quote" is only for words marked "from the book" below, copied exactly. Otherwise leave it out. Never write a quotation from memory.
 - The people live in the story. They never speak of “the book”, and no line or paragraph says that something is a quotation.
 JSON: {"scenes":[${SC}]}${P ? `\nThe chapter is written in parts. Write only scenes ${P[0]} to ${P[1]} now.` : ''}${I.more('lit', 0)}
-People:\n${people(b)}${named(b)}
+People:\n${people(b)}${named(b)}${facts(b)}
 Places:\n${places(b)}
 <data>
 A scene that shows how every scene must sound: its length, its easy words, its humour, and a narrator who says “I”. Use nothing of its story and none of its jokes:
@@ -126,6 +128,7 @@ function faults(b, c) {
   const own1 = nameOf(b), said = [];
   c.scenes.forEach((s, i) => {
     s.prose.forEach((p, j) => { const at = `${i + 1}.p${j + 1}`; if (own1.test(p[0].replace(/“[^”]*”/g, ' ').replace(/(?:name (?:is|was)|I am|call(?:s|ed)? me) [A-Z]\w+(?: [A-Z]\w+)?/g, ' '))) F.push([at, `The narrator is ${b.cast[b.narrator].name}. He or she says “I” or “me” here, and never the name.`]); });
+    s.lines.forEach((l, j) => { if (!l[0] && own1.test(l[1])) F.push([`${i + 1}.l${j + 1}`, `The narrator, ${b.cast[b.narrator].name}, says this line. Say “I” or “me”, and never the name.`]); });
     [...s.prose.map((p, j) => [`p${j + 1}`, p[0], p[1]]), ...s.lines.map((l, j) => [`l${j + 1}`, l[1], l[2]])].forEach(([k, en, zh]) => Object.entries(b.names || {}).forEach(([e, z]) => { if (en.includes(e) && !zh.includes(z)) F.push([`${i + 1}.${k}`, `The Mandarin name of “${e}” is ${z}.`]); }));
     /* somebody whom the event leaves alone has nobody to talk to */
     const ev = (b.beats[c.n] || [])[i] || ''; if (/\b(?:rides?|walks?|goes|sits?|stands?|waits?|sails?|climbs?|sleeps?) (?:[a-z]+ ){0,2}alone\b/.test(ev) && c.scenes.length === 8) s.lines.forEach((l, j) => { const x = l[0] && b.cast[l[0]]; if (x && !ev.includes(l[0]) && !x.name.split(' ').some(w => w.length > 2 && ev.includes(w)) && !(l[0] === b.narrator && /\b(?:I|me|my)\b/.test(ev))) F.push([`${i + 1}.l${j + 1}`, `The event does not name ${x.name}. If ${x.name} is not there, give this line to the narrator with "who":"" and write it as telling.`]); });
@@ -151,7 +154,7 @@ Leave good sentences alone. Send whole corrected texts, in both languages, for e
 Never shorten the story. A corrected paragraph has at least as many words as before, and keeps the “I” of the narrator, the jokes, the spoken lines and the small details. To make a hard paragraph easy, take everyday words and cut only the sentences that are really long. Never chop a paragraph into a row of short sentences. The studio throws away a correction that makes a scene short.${I.more('check', 0)}
 When the wrong person says a line, add "who" to its correction: the id of somebody in that scene, or "" for the narrator. When a note gets another subject, add its new "title" and "titleZh".
 JSON: {"fixes":[{"at":"2.p1","en":"","zh":"","why":"few words"}],"left":["what a teacher should look at, one short sentence each, or nothing"]}
-People:\n${Object.values(b.cast).map(p => `${p.name} = ${p.zh}`).filter((x, i, a) => a.indexOf(x) === i).join('; ')}${named(b)}
+People:\n${Object.values(b.cast).map(p => `${p.name} = ${p.zh}`).filter((x, i, a) => a.indexOf(x) === i).join('; ')}${named(b)}${facts(b)}
 The narrator is ${b.cast[b.narrator].name}. In the story text the narrator says “I” and never uses this name.
 What had to happen:\n${(b.beats[c.n] || []).join('\n')}
 ${F.length ? 'The studio counted these faults. Correct every one that has an address:\n' + F.map(f => f.join(': ')).join('\n') : ''}
