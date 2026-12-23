@@ -30,7 +30,9 @@ export async function runQueue(env) {
     if (j.n !== w.n) j = { n: w.n, tries: 0, fives: 0, last: j.last }; Object.assign(j, w, { busy: now }); if (!await claim(env, id, j, now)) return;
     try {
       const r = await litWrite(env, { book: id, chapter: w.n, step: w.step }); Object.assign(j, { busy: 0, tries: 0, why: '', last: now });
-      if (w.step === 5) { j.fives = (j.fives || 0) + 1; j.again = j.fives < 2 && r.faults.filter(f => f[0] !== 'all').length > MANY; }
+      if (w.step === 5) { j.fives = (j.fives || 0) + 1; j.again = j.fives < 2 && (r.short_scenes.length > 0 || r.faults.filter(f => f[0] !== 'all').length > MANY);
+        /* words and questions are made only from a story that is long enough */
+        if (!j.again && r.short_scenes.length) Object.assign(j, { stop: true, why: `Chapter ${w.n} is still too short after two checks: ` + r.short_scenes.map(s => `scene ${s[0]} has ${s[1]} words`).join(', ') + '. Make these scenes longer by hand, then use resume_book.' }); }
       await save(env, id, j);
     } catch (e) {
       const why = e instanceof Fault ? e.message : 'The studio had a problem.'; if (!(e instanceof Fault)) console.error(e && e.stack || e);
