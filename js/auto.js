@@ -57,8 +57,8 @@ async function request(task, prompt, o) {
     if (app.engine.busy) { await rest(1e4, 'Waiting for your own AI request to finish.'); i--; continue; }
     const was = I.spent(D.use).all, m = usagePath();
     try { return await app.engine.ask(task, prompt, o); }
-    catch (e) { if (e.code === 'aborted') throw halt('Stopped.'); if (e.code === 'credit') throw halt(e.message, { money: true }); if (e.code === 'limit') { i--; continue; } if (e.code === 'invalid_json' || /no deck|incomplete/.test(e.message) || i > 4) throw e; await rest(Math.min(6e5, 3e4 * 2 ** i), 'Google did not answer. Trying again soon.'); }
-    finally { const d = I.spent(D.use).all - (m === usagePath() ? was : 0); st.used = Math.round((st.used + Math.max(0, d) * D.set.limits.fx) * 1e4) / 1e4; await keep({}); }
+    catch (e) { if (e.code === 'aborted') throw halt('Stopped.'); if (e.code === 'credit') throw halt(e.message, { money: true }); if (e.code === 'limit') { i--; continue; } if (e.code === 'slow' || e.code === 'invalid_json' || /no deck|incomplete/.test(e.message) || i > 4) throw e; await rest(Math.min(6e5, 3e4 * 2 ** i), 'Google did not answer. Trying again soon.'); }
+    finally { D.use = await app.get(usagePath()).catch(() => null) || D.use; const d = I.spent(D.use).all - (m === usagePath() ? was : 0); st.used = Math.round((st.used + Math.max(0, d) * D.set.limits.fx) * 1e4) / 1e4; await keep({}); }
   }
 }
 
@@ -117,7 +117,7 @@ async function work() {
       try { if (j.s || j.rs) { const r = j.s ? await story(j.l, j.list) : await recheck(j.l, j.rs); Object.assign(e, { pid: r.pid, title: r.title }); if (j.s) st.n++; else e.re = 1; note(r, 'Story'); } if (j.k || j.rk) { const r = j.k ? await slides(j.l) : await recheckDeck(j.l, j.rk); e.deck = 1; note(r, 'Slides'); } st.row = 0; }
       catch (x) { if (x.halt) { if (e.pid || e.deck) st.log = [Object.assign(e, { at: Date.now() }), ...st.log].slice(0, 60); throw x; } console.warn(x); e.fail = x.message; st.bad[j.l.id] = (st.bad[j.l.id] || 0) + 1; st.row++; }
       e.at = Date.now(); e.notes = e.notes.slice(0, 8); st.log = [e, ...st.log].slice(0, 60); await keep({});
-      if (st.row > 1) { st.row = 0; throw halt('Paused, because two lessons in a row failed. The last reason: ' + e.fail); }
+      if (st.row > 2) { st.row = 0; throw halt('Paused, because three lessons in a row failed. The last reason: ' + e.fail); }
     }
   } catch (e) { if (!e.halt) console.warn(e); if (!e.quiet) { let why = e.halt ? e.message : 'Paused, because something went wrong: ' + e.message; if (e.money || !e.halt || /^Paused, because|^Finished/.test(why)) tell(why); try { await save({ on: false, run: '', why }); } catch (x) { Object.assign(st, { on: false, why }); } } }
   finally { live = false; show(); }

@@ -41,7 +41,7 @@ const about = (l, codes, chars) => `Lesson, Form ${l.form}: ${l.u}: ${l.t}. Leve
 Official standards for this lesson, in the exact official wording:\n${codes.length ? codes.map(c => c + ' ' + stdText(l.form, c)).join('\n') : 'None is listed. It is a grammar lesson, so judge the grammar point in the topic, and leave "standards" empty.'}
 Judge a standard only by this wording. Say "yes" only when pupils really practise it here, and "unsure" when you cannot tell. Never add another code.
 House rules: ${I.HOUSE} In Mandarin, ${I.YEARS}. A pupil never sits in a class of another form or says so: inside a St Aidan's classroom only the boy of that form has a name. If a scene breaks this, set its "bg" to library and correct its lines so that it is a Quest Club meeting there. Each fact and clue stays the same everywhere. ${I.nameRule(chars)}
-Report only real faults, never taste. Keep each "why" and "msg" under 15 words. ${I.RULE}`;
+Report only real faults, never taste, and at most the 20 most important. Keep each "why" and "msg" under 15 words. ${I.RULE}`;
 function storyPrompt(G, l, codes, chars) {
   const S = G.all('scene').map((s, i) => ({ id: 's' + i, title: s.d.title, place: s.d.loc, bg: s.d.bg, time: s.d.time, cast: s.d.cast.map(c => ({ id: c.id, pose: c.pose, expr: c.expr })), action: s.d.action, lines: K.lineIds(G, s.id).map((x, j) => [`s${i}.l${j}`, x.d.who || 'narrator', x.d.en, (K.trOf(G, x.id) || { d: {} }).d.zh || '']), book: (s.d.prose || []).map((p, j) => [`s${i}.p${j}`, p.en, p.zh]) }));
   return `Check this bilingual story lesson as a strict editor for a Malaysian secondary school, and correct it.\n${about(l, codes, chars)}
