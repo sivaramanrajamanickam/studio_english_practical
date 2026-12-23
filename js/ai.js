@@ -7,7 +7,7 @@ const LIMITS = { warn: 80, rm: 100, media: 25, fx: 4.4 };
 /* The monthly maximum is in ringgit. fx is ringgit for one US dollar, kept a little above the real rate as a margin.
    Text prices are US dollars for a million tokens in and out (Google's 2027 list, so the count is never too low). */
 const PRO = 'gemini-3.1-pro-preview', textRate = m => /claude/.test(m) ? [5, 25] : /pro/.test(m) ? [2, 12] : /flash-lite/.test(m) ? [.3, 2.5] : /flash/.test(m) ? [1.5, 7.5] : [5, 25];
-const ANSWER = { script: 24000, adapt: 16000, prose: 14000, slides: 6000, test: 300 }, textCost = (m, inn, out) => { const r = textRate(m); return (inn * r[0] + out * r[1]) / 1e6; }, textGuess = (m, chars, task) => textCost(m, chars / 3, ANSWER[task] || 4000);
+const ANSWER = { script: 24000, adapt: 16000, prose: 14000, longer: 8000, slides: 6000, test: 300 }, textCost = (m, inn, out) => { const r = textRate(m); return (inn * r[0] + out * r[1]) / 1e6; }, textGuess = (m, chars, task) => textCost(m, chars / 3, ANSWER[task] || 4000);
 const spent = use => { const media = use.film || 0, text = use.text != null ? use.text : (use.tokens || 0) * 7.5e-6; return { media, text, all: media + text }; };
 function moneyGate(set, use, cost, media) { const L = Object.assign({}, LIMITS, set.limits), s = spent(use), left = Math.min(L.rm / L.fx - s.all, media ? L.media / L.fx - s.media : 1e9), ok = cost > 0 ? cost <= left + 1e-9 : left > 1e-9, whole = L.rm / L.fx - s.all < (cost || 1e-9); return ok ? { ok, left } : { ok, left: Math.max(0, left), why: whole ? `This would go over your maximum of RM${L.rm} for the month. RM${(s.all * L.fx).toFixed(2)} is used. You can change it in Usage and limits.` : `This would go over your RM${L.media} for voices, music and video this month. RM${(s.media * L.fx).toFixed(2)} is used. You can change it in Usage and limits.` }; }
 /* paid clips: Google's price in US dollars for one second, sound included (December 2026) */
@@ -147,6 +147,15 @@ Teacher's idea: ${idea || 'your choice'}
 </data>`,
   /* the description of a paid clip. The words are the lesson's own lines; the picture comes from the studio */
   film: (s, lines, cast, sec, look) => `Animate this picture into one smooth ${sec}-second scene for a school story. Style: ${look}, the same drawing style as the picture. Keep every character's face, hair, clothes and colours exactly as drawn. Place: ${s.loc || s.title}. ${s.action || ''}\nPeople, from left to right: ${cast.map(c => `${c.name}, ${c.role || 'pupil'}`).join('; ')}.\n${lines.map(l => l.who ? l.kind === 'thought' ? `${l.name} looks thoughtful, mouth closed. A quiet inner voice says: "${l.en}"` : `${l.name} speaks in clear, natural English, with matching lip movement: "${l.en}"` : `A narrator says: "${l.en}"`).join('\n')}\nNatural head turns, blinking, breathing, hair and cloth moving a little. ${s.battle ? 'Bright energy effects and quick camera moves. Nobody is hurt: no blood and no weapons.' : 'A slow, gentle camera move.'} Soft background music. No written words, subtitles or logos on the screen. Everything is suitable for a school.`,
+  /* only the scenes that are too short, with the same events */
+  longer: (scenes, form, script, ch) => `These scenes of a school story book for Form ${form} pupils (${LEVELS[form]}) are too short. Write the story book text of each one again, longer and richer. ${RULE}
+- ${bookRule(form, script)}
+- Add what people see, hear, feel and secretly think, and the small moments between the events. Keep the same events in the same order, the same facts, people and places, and the same key words. Add no new clue, person or place.
+${B('easy')}- ${HOUSE()}
+- ${nameRule(ch)}
+- No blood, romance, real people or brand names.${more('story', form)}
+JSON: {"scenes":[{"id":"s0","prose":[{"en":"one paragraph","zh":""}]}]}
+<data>\n${JSON.stringify(scenes)}\n</data>`,
   prose: (src, form, script, wish, ch) => `Tell this school story as a story book for Form ${form} pupils: ${LEVELS[form]}. They are weak in English and stronger in Mandarin. ${RULE}
 - ${bookRule(form, script)}
 - ${HOUSE()} ${R('same')}
