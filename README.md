@@ -17,7 +17,7 @@ A bilingual (English and Mandarin) lesson studio for Malaysian Forms 1 to 5. One
 5. In **Usage and limits**, press **Add my key** and paste your Gemini key from <https://aistudio.google.com/apikey>. Set a budget with Google too.
 6. In **Classes and points**, press **Add one class for each form**. Open each classroom link on the classroom screen, and open `/points` on your phone.
 
-Later pushes to `main` deploy by themselves. Changing `TEACHER_PASSWORD` signs everyone out, and you must paste the AI key again, because the key is locked with the password.
+Later pushes to `main` deploy by themselves. If Cloudflare says the project is disconnected from Git, open **Settings**, **Builds**, **Manage**, add this repository to the list, and press **Save**. Changing `TEACHER_PASSWORD` signs everyone out, and you must paste the AI key again, because the key is locked with the password.
 
 Never put a key or password in the repository or in a chat.
 
