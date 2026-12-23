@@ -16,7 +16,7 @@ const TH = {
   brush: { ink: '#1a1210', w: 6.2, map: c => { const l = lum(c); return mix(mix(c, hex([l, l, l]), .34), '#ecd9b4', .16); }, sh: c => { const l = lum(c); return mix(mix(c, hex([l, l, l]), .4), '#4a2a1c', .3); } }
 };
 const FEM = new Set(['bob', 'braid', 'bun', 'wavy', 'tudung', 'veil', 'pony', 'long']), GROWN = new Set(['teacher', 'worker', 'smart', 'nun', 'priest', 'villain', 'king']);
-const { FA, FB, split } = A.rigParts, SIZE = .9, BUILD = { young: .93, teen: 1, tall: 1.05, grown: 1.04 };
+const { FA, FB, split } = A.rigParts, SIZE = .9, BUILD = { young: .93, teen: 1, tall: 1.05, grown: 1.04, giant: 1.2 };
 /* left arm, right arm: elbow then hand. legs: knee then ankle. h = hands, lean = tilt from the hips, front = arms over the body */
 const ARM = {
   idle: { a: [[-82, -378, -76, -300], [82, -378, 78, -300]] }, wave: { a: [[-82, -378, -76, -300], [112, -430, 128, -520]], h: ['rest', 'open'] },
