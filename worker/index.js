@@ -87,13 +87,13 @@ export async function ask(env, q) { // {task, prompt, system, json, images, proj
 const OPEN = /^\/(login\.html|class\.html|icon\.svg|manifest\.webmanifest|css\/(studio|slides|class|lit)\.css|js\/(core|art|anime|world|litart|litart-arthur|sound|player|slides|class|login)\.js)$/;
 const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 async function page(req, env, path, h) { const r = await env.ASSETS.fetch(new Request(new URL(path, req.url), { headers: req.headers })); const x = new Response(r.body, r); x.headers.set('content-security-policy', CSP); x.headers.set('x-content-type-options', 'nosniff'); x.headers.set('referrer-policy', 'no-referrer'); x.headers.set('permissions-policy', 'microphone=(self), camera=()'); for (const k in h || {}) x.headers.set(k, h[k]); return x; }
-async function route(req, env) {
+async function route(req, env, ctx) {
   const u = new URL(req.url), p = u.pathname, M = req.method;
   if (!env.TEACHER_PASSWORD || env.TEACHER_PASSWORD.length < 10) return new Response(env.TEACHER_PASSWORD ? 'Almost ready. The TEACHER_PASSWORD secret is shorter than 10 characters. In Cloudflare, open this Worker, choose Settings, press the pencil beside TEACHER_PASSWORD, and enter a longer one.' : 'Almost ready. In Cloudflare, open this Worker, choose Settings, then Variables and Secrets, and add a secret named TEACHER_PASSWORD with at least 10 characters.', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } });
   await ready(env); const S = db(env);
   if (p.startsWith('/api/pupil/')) { if (M !== 'GET') throw new Fault(405, 'Pupil screens can only read.'); const [c, ...rest] = p.slice(11).split('/'), k = await classByCode(S, c); if (!k) throw new Fault(404, 'This classroom link is not active. Ask your teacher for the new one.'); const a = await publicClass(env, k, rest); return a instanceof Response ? a : json(a); }
   if (/^\/class\/[a-z0-9]+$/.test(p) && M === 'GET') return page(req, env, '/class.html', { 'x-robots-tag': 'noindex' });
-  if (p.startsWith('/mcp/')) return mcp(req, env, p.slice(5));
+  if (p.startsWith('/mcp/')) return mcp(req, env, p.slice(5), ctx);
   if (OPEN.test(p) && M === 'GET') return page(req, env, p);
   if (M !== 'GET') { const o = req.headers.get('origin'); if (o && o !== u.origin) throw new Fault(403, 'This request came from another site.'); }
   if (p === '/api/login' && M === 'POST') return login(req, env);
@@ -117,4 +117,4 @@ async function route(req, env) {
   if (M === 'GET' && !p.startsWith('/api/')) return page(req, env, p === '/' ? '/index.html' : p === '/points' ? '/points.html' : p);
   throw new Fault(404, 'Not found.');
 }
-export default { async fetch(req, env) { try { return await route(req, env); } catch (e) { if (!(e instanceof Fault)) console.error(e && e.stack || e); const s = e instanceof Fault ? e.status : 500; return json({ error: e instanceof Fault ? e.message : 'The studio had a problem. Your saved work is safe. Try again.', code: e.code || '' }, s); } } };
+export default { async fetch(req, env, ctx) { try { return await route(req, env, ctx); } catch (e) { if (!(e instanceof Fault)) console.error(e && e.stack || e); const s = e instanceof Fault ? e.status : 500; return json({ error: e instanceof Fault ? e.message : 'The studio had a problem. Your saved work is safe. Try again.', code: e.code || '' }, s); } } };

@@ -1,5 +1,6 @@
 /* Writing a literature chapter with Gemini. Only the teacher's press on the book page starts it, with the price shown first.
    Two requests: one writes the chapter, one checks it and sends corrections by address ("2.p1" is paragraph 1 of scene 2, "2.l3" a line, "2.n" a note, "q4" a question).
+   Claude's connection has no more than a minute for one answer, so there the same chapter is written in three parts (PARTS) and then checked.
    What this file counts by itself costs nothing. A draft is saved as settings/lit-<book>-<n> and waits for approval like any chapter.
    The rules sit in RULES in ai.js, group Literature, so the teacher can change them in the Guide for Gemini. */
 (function (g) {
@@ -15,8 +16,13 @@ const obj = s => ({ title: s.title, loc: s.loc, bg: s.bg, music: s.music, sfx: s
 const ready = (b, n) => !!(b.beats && b.beats[n] && !b.fixed.has(n) && (n === 1 || b.chapters.some(c => c.n === n - 1)));
 const RULE_IDS = ['litstory', 'litfaith', 'littell', 'litbook', 'litlines', 'litwords', 'litscene', 'litnote', 'litask', 'litsafe'];
 
-function prompt(b, n, wish) {
+const shape = (q, one) => `{"title":"","loc":"","bg":"","music":"${one(q.T)}","sfx":"empty or ${one(q.S)}","move":"${one(MOVE)}","action":"","bang":"","cast":[{"id":"","pose":"${one(POSE)}","expr":"${one(A.EXPR)}","x":420,"flip":false}],"prose":[{"en":"","zh":""}],"lines":[{"who":"id, or empty for the narrator","kind":"speech|thought|narration","pose":"","expr":"","en":"","zh":""}],"quote":{"en":"","zh":"","paragraph":1},"note":{"kind":"${one(NOTE)}","title":"","titleZh":"","en":"","zh":""}}`;
+/* [first scene, last scene]; the last part also brings the words, the questions and the rest */
+const PARTS = [[1, 3], [4, 6], [7, 8]], REST = ['synopsis', 'moral', 'moralZh', 'words', 'grammar', 'questions', 'next'];
+/* part: undefined for the whole chapter, or { at: 0, 1 or 2, done: the scenes written so far } */
+function prompt(b, n, wish, part) {
   const before = b.chapters.filter(c => c.n < n).sort((x, y) => x.n - y.n), last = before[before.length - 1], q = sounds(), one = o => o.join('|');
+  const P = part && PARTS[part.at], end = !P || part.at === PARTS.length - 1, SC = shape(q, one);
   return `You retell a famous old book for pupils aged 13 to 17 in Malaysia, chapter by chapter. They are weak in English and strong in Mandarin. Write chapter ${n} of ${b.plan.length}: “${b.plan[n - 1][0]}” ${b.plan[n - 1][1]}. ${I.RULE}
 Book: ${b.title} ${b.titleZh}, ${b.author}, ${b.year}. ${b.about[0]} The narrator is ${b.cast[b.narrator].name}, who says “I”.
 Rules:
@@ -27,12 +33,13 @@ ${RULE_IDS.map(I.rule).filter(Boolean).map(t => '- ' + t).join('\n')}
 - "bg" comes from the list of places, and what the text says about the place fits its picture. Use at least 4 places, and never the same one in more than two scenes one after another.
 - "bang" is one short sound word such as CLANG! and only for a scene with the pose punch. Otherwise leave it empty.
 - "quote" is only for words marked "from the book" below, copied exactly. Otherwise leave it out. Never write a quotation from memory.
-JSON: {"synopsis":"2 to 3 sentences","moral":"","moralZh":"","scenes":[{"title":"","loc":"","bg":"","music":"${one(q.T)}","sfx":"empty or ${one(q.S)}","move":"${one(MOVE)}","action":"","bang":"","cast":[{"id":"","pose":"${one(POSE)}","expr":"${one(A.EXPR)}","x":420,"flip":false}],"prose":[{"en":"","zh":""}],"lines":[{"who":"id, or empty for the narrator","kind":"speech|thought|narration","pose":"","expr":"","en":"","zh":""}],"quote":{"en":"","zh":"","paragraph":1},"note":{"kind":"${one(NOTE)}","title":"","titleZh":"","en":"","zh":""}}],"words":[{"w":"","pos":"","zh":"","ipa":"/ /","ex":""}],"grammar":[{"title":"","en":"","zh":"","ex":[["English","Mandarin"]],"err":""}],"questions":[{"kind":"mcq|order|open","q":"","zh":"","opts":[""],"ans":0,"why":"","from":["scene.line, such as 2.3"]}],"next":[["title","one sentence: a way for the story to go on"]]}
-Give 10 words from the chapter, 1 grammar point, 7 questions (5 mcq with 4 options, 1 order with 5 events in the right order, 1 open with a sample answer) and 3 ideas in "next".${I.more('lit', 0)}
+JSON: ${end ? '{"synopsis":"2 to 3 sentences","moral":"","moralZh":"","scenes":[' + SC + '],"words":[{"w":"","pos":"","zh":"","ipa":"/ /","ex":""}],"grammar":[{"title":"","en":"","zh":"","ex":[["English","Mandarin"]],"err":""}],"questions":[{"kind":"mcq|order|open","q":"","zh":"","opts":[""],"ans":0,"why":"","from":["scene.line, such as 2.3"]}],"next":[["title","one sentence: a way for the story to go on"]]}' : '{"scenes":[' + SC + ']}'}
+${end ? `Give 10 words from the chapter, 1 grammar point, 7 questions (5 mcq with 4 options, 1 order with 5 events in the right order, 1 open with a sample answer) and 3 ideas in "next".` : ''}${P ? `\nThe chapter is written in parts. Write only scenes ${P[0]} to ${P[1]} now.${end ? ' The words and the questions are about the whole chapter.' : ''}` : ''}${I.more('lit', 0)}
 People:\n${people(b)}
 Places:\n${places(b)}
 <data>
 ${before.length ? 'The story so far: ' + before.map(c => `Chapter ${c.n}, ${c.title}: ${c.scenes.map(s => s.action).join(' ')}`).join('\n') + `\nThe last scene of chapter ${last.n}. Go on from its last moment. It is also your model for tone, length and form:\n${JSON.stringify(obj(last.scenes[last.scenes.length - 1]))}\n` : ''}What happens in this chapter:\n${b.beats[n].map((t, i) => `${i + 1}. ${t}`).join('\n')}
+${P && part.at ? `Scenes 1 to ${P[0] - 1} are already written. Go on from them, and do not use their jokes and comparisons again:\n` + part.done.map((s, i) => `Scene ${i + 1}, ${s.title}: ${arr(s.prose).map(p => p.en).join(' ')}`).join('\n') : ''}
 ${wish ? 'The teacher also asks: ' + wish : ''}
 </data>`;
 }
@@ -90,7 +97,7 @@ const readJSON = t => { t = String(t); return JSON.parse(t.slice(t.indexOf('{'),
 /* one book as a file of js/books holds chapters written by hand (fixed) and drafts from the studio's own store */
 L.BOOKS.forEach(b => { b.fixed = new Set(b.chapters.map(c => c.n)); b.places = b.places || [...new Set(b.chapters.flatMap(c => c.scenes.map(s => s.bg)))]; });
 const put = (b, c) => { b.chapters = b.chapters.filter(x => x.n !== c.n).concat(c).sort((x, y) => x.n - y.n); };
-L.write = { ready, prompt, clean, faults, review, apply, put, readJSON, rows };
+L.write = { PARTS, REST, ready, prompt, clean, faults, review, apply, put, readJSON, rows };
 
 /* ---------- in the studio ---------- */
 const app = BQ.app; if (!app || !app.views) return; const { S, D, act, toast, ask, dialog, opts } = app, h = A.esc, path = (b, n) => `settings/lit-${b.id}-${n}`; let loaded = false;

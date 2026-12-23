@@ -20,7 +20,7 @@ const load = async () => { G = Object.assign(NEW(), await app.get(PATH) || {}); 
 /* Read again before each change, so that a change made on another device is not lost */
 const change = async f => { await load(); f(G); await app.save(PATH, G); app.render(); };
 BQ.guide = { get, extra, load, set: x => { G = Object.assign(NEW(), x || {}); } };
-if (!app.views || !app.btn) return;
+if (!app || !app.views || !app.btn) return;
 
 const { views: V, act, chg, btn, opts, toast } = app, h = BQ.art.esc;
 const GROUPS = ['Stories', 'Words and level', 'English and Mandarin', 'Comics', 'Writing guides', 'DSKP', 'Slides', 'Literature'];
