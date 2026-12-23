@@ -84,7 +84,7 @@ export async function ask(env, q) { // {task, prompt, system, json, images, proj
 }
 
 /* ---------- routes ---------- */
-const OPEN = /^\/(login\.html|class\.html|icon\.svg|manifest\.webmanifest|css\/(studio|slides|class|lit)\.css|js\/(core|art|anime|world|litart|litart-arthur|sound|player|slides|class|login)\.js)$/;
+const OPEN = /^\/(login\.html|class\.html|icon\.svg|manifest\.webmanifest|css\/(studio|slides|class|lit)\.css|js\/(core|art|anime|world|litart|litart-arthur|litart-sea|litart-heaven|litart-china|sound|player|slides|class|login)\.js)$/;
 const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 async function page(req, env, path, h) { const r = await env.ASSETS.fetch(new Request(new URL(path, req.url), { headers: req.headers })); const x = new Response(r.body, r); x.headers.set('content-security-policy', CSP); x.headers.set('x-content-type-options', 'nosniff'); x.headers.set('referrer-policy', 'no-referrer'); x.headers.set('permissions-policy', 'microphone=(self), camera=()'); for (const k in h || {}) x.headers.set(k, h[k]); return x; }
 async function route(req, env, ctx) {
