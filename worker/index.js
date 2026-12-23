@@ -82,7 +82,7 @@ export async function ask(env, q) { // {task, prompt, system, json, images, proj
   if (q.best && p.name === 'gemini') p.model = AI.PRO; const guess = AI.textGuess(p.model, String(q.prompt).length + String(q.system || '').length, task) + (q.images || []).length * .002;
   let use; for (let i = 0; ; i++) { const u = await S.get(path) || { d: {}, rev: 0 }, g = AI.gate(set, u.d, guess); if (!g.ok) throw new Fault(429, g.why, 'limit'); const text = AI.spent(u.d).text; use = AI.count(u.d, project, task, 0, 0, day()); use.text = text + guess; if (u.rev ? await S.swap(path, use, u.rev) : await S.set(path, use).then(() => true)) break; if (i > 4) throw new Fault(409, 'The studio is busy. Try again.'); }
   const settle = async (tokens, real) => { try { for (let i = 0; i < 6; i++) { const u = await S.get(path); u.d.tokens = (u.d.tokens || 0) + tokens; u.d.text = Math.max(0, Math.round((u.d.text - guess + real) * 1e6) / 1e6); if (await S.swap(path, u.d, u.rev)) { use = u.d; break; } } } catch (e) { console.warn(e.message); } };
-  let r; try { r = await callProvider(p, q, env); } catch (e) { if ((e.code === 'provider' || e.code === 'credit') && !e.maybe) await settle(0, 0); throw e; } await settle(r.tokens, AI.textCost(p.model, r.inn, r.out)); return { text: r.text, cut: r.cut, usage: use, tokens: r.tokens };
+  let r; try { r = await callProvider(p, q, env); } catch (e) { if (['provider', 'credit', 'place'].includes(e.code) && !e.maybe) await settle(0, 0); throw e; } await settle(r.tokens, AI.textCost(p.model, r.inn, r.out)); return { text: r.text, cut: r.cut, usage: use, tokens: r.tokens };
 }
 
 /* ---------- routes ---------- */
