@@ -1,5 +1,5 @@
 {
-  "name": "english-quest-studio",
+  "name": "studio-english-practical",
   "main": "worker/index.js",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },

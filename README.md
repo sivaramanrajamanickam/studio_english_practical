@@ -11,7 +11,7 @@ A bilingual (English and Mandarin) lesson studio for Malaysian Forms 1 to 5. One
 ## Set up on Cloudflare (free plan)
 
 1. This repository can be public or private. Anyone can read a public one, including the weekly plan and curriculum text in `js/`. Passwords and keys are never stored here.
-2. In the Cloudflare dashboard open **Workers & Pages**, choose **Create application**, connect GitHub, pick this repository, keep the name `english-quest-studio`, and press **Save and Deploy**. The database is made for you.
+2. In the Cloudflare dashboard open **Workers & Pages**, choose **Create application**, connect GitHub, pick this repository, keep the name `studio-english-practical`, and press **Save and Deploy**. The database is made for you.
 3. Open the new Worker, then **Settings**, then **Variables and Secrets**. Add a **Secret** named `TEACHER_PASSWORD` with at least 10 characters.
 4. Open the Worker's address and sign in.
 5. In **Usage and limits**, press **Add my key** and paste your Gemini key from <https://aistudio.google.com/apikey>. Set a budget with Google too.
