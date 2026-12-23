@@ -163,3 +163,9 @@ test('learnt rules do not drift: no levels, no numbers of options, one rule for 
   A.equal(U.tidy([a, 'Give the moral value in English and in Mandarin.', no[0], 'Spell words in the British way, such as colour.']).length, 2);
   const was = U.learnt; U.learnt = () => ['For Form 2: Use simple words here.']; A.match(BQ.ai.more('story', 2), /simple words/); A.equal(BQ.ai.more('story', 3), ''); U.learnt = was; A.match(BQ.ai.rule('english'), /British spelling/); A.match(BQ.ai.nameRule(), /圣克莱尔中学/);
 });
+
+test('the invented school is no fault, and the order of events and catchphrases reach the writer and the check', () => {
+  const V = BQ.review, I = BQ.ai, ch = Object.fromEntries(BQ.CAST.map(c => [c.id, c])), G = new K.Graph({}, id => ch[id]); K.fromScript(G, { title: 'T', scenes: [{ title: 'A', cast: [], prose: [], lines: [{ who: '', en: 'It rained.', zh: '下雨了。' }] }] }, { by: 'ai' }); K.complete(G);
+  A.ok(V.inner('Speaker name should match agent persona in base scenes')); A.ok(!BQ.auto.useful('Never allow pupils to claim they study in a fictional school'));
+  const p = V.storyPrompt(G, { id: 'x', form: 1, t: 'Articles', u: '', sp: [] }, [], ch, [], 'T'); ['order', 'catch'].forEach(id => A.ok(I.rule(id) && p.includes(I.rule(id)))); A.match(p, /invented on purpose/);
+});
