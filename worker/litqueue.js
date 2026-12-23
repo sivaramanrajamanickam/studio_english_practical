@@ -1,13 +1,14 @@
 /* The queue that writes literature chapters without anybody pressing a button. It is off until the teacher, or Claude for the teacher, starts it.
    Cloudflare wakes it once a minute (triggers in wrangler.jsonc). Each time it takes ONE step of ONE chapter, so three books at most are in work at the same time
    and a slow answer has minutes, not one minute. Steps are those of write_literature_chapter; step 5 runs again once when many faults are left.
-   settings/litqueue: { on, books, why, at }    settings/litjob-<book>: { n, step, tries, busy, wait, fives, stop, why, last }
+   settings/litqueue: { on, books, why, at }    settings/litjob-<book>: { n, step, tries, busy, wait, fives, stop, short, retry, rests, why, last }
+   A book that failed three times rests for an hour and tries once more, three times at most for a chapter (retry, rests). One that stopped for short scenes (short: its chapter) goes on when a correction by hand has made them long enough.
    A finished draft whose words left the text with a correction by hand gets step 6 again, once, some minutes after the last correction.
    All money rules are those of ask(): the monthly limit stops the queue, and so does an empty account. */
 import { db, Fault } from './index.js';
 import { litBook, litWrite } from './mcp.js';
 const LIT = globalThis.BQ.lit, CTL = 'settings/litqueue', jobPath = id => 'settings/litjob-' + id, SIDE = 3, LOST = 6 * 60e3, MANY = 8, TRIES = 3, UNCHECKED = 'The check has not run yet.';
-const QUIET = 5 * 60e3;
+const QUIET = 5 * 60e3, REST = 60 * 60e3, RESTS = 3;
 export const STALE = 3;
 const known = id => LIT.BOOKS.find(b => b.id === id && b.beats);
 const busy = (j, now) => !!j && !!j.busy && now - j.busy < LOST;
@@ -28,7 +29,7 @@ export async function runQueue(env) {
   const S = db(env), q = await S.get(CTL), now = Date.now(); if (!q || !q.d.on) return; const books = (q.d.books || []).filter(known), J = books.length ? await S.many(books.map(jobPath)) : {}, job = id => J[jobPath(id)] || {};
   if (books.filter(id => busy(job(id), now)).length >= SIDE) return;
   for (const id of books) {
-    let j = job(id); if (j.stop || j.done || busy(j, now) || j.wait > now) continue; const b = known(id);
+    let j = job(id); if (j.stop && j.retry && j.retry <= now) j = Object.assign({}, j, { stop: false, retry: 0, rests: (j.rests || 0) + 1, tries: TRIES - 1, wait: 0 }); if (j.stop || j.done || busy(j, now) || j.wait > now) continue; const b = known(id);
     /* a step that never came back counts as a failed try */
     if (j.busy) { j = fail(j, 'The step did not come back in time.', now); if (j.stop) { await save(env, id, j); continue; } }
     const w = await nextOf(env, b, j); if (!w) { await save(env, id, { done: now, last: j.last }); continue; } if (w.until) { await save(env, id, Object.assign(j, { busy: 0, again: false, wait: w.until })); continue; }
@@ -37,7 +38,7 @@ export async function runQueue(env) {
       const r = await litWrite(env, { book: id, chapter: w.n, step: w.step }); Object.assign(j, { busy: 0, tries: 0, why: '', last: now });
       if (w.step === 5) { j.fives = (j.fives || 0) + 1; j.again = j.fives < 2 && (r.short_scenes.length > 0 || r.faults.filter(f => f[0] !== 'all').length > MANY);
         /* words and questions are made only from a story that is long enough */
-        if (!j.again && r.short_scenes.length) Object.assign(j, { stop: true, why: `Chapter ${w.n} is still too short after two checks: ` + r.short_scenes.map(s => `scene ${s[0]} has ${s[1]} words`).join(', ') + '. Make these scenes longer by hand, then use resume_book.' }); }
+        if (!j.again && r.short_scenes.length) Object.assign(j, { stop: true, short: w.n, why: `Chapter ${w.n} is still too short after two checks: ` + r.short_scenes.map(s => `scene ${s[0]} has ${s[1]} words`).join(', ') + '. Make these scenes longer by hand. The queue then goes on by itself.' }); }
       await save(env, id, j);
     } catch (e) {
       const why = e instanceof Fault ? e.message : 'The studio had a problem.'; if (!(e instanceof Fault)) console.error(e && e.stack || e);
@@ -47,13 +48,15 @@ export async function runQueue(env) {
     return;
   }
 }
-const fail = (j, why, now) => { const tries = (j.tries || 0) + 1; return Object.assign({}, j, { busy: 0, tries, why, wait: now + 2 * 60e3 }, tries >= TRIES ? { stop: true } : {}); };
+const fail = (j, why, now) => { const tries = (j.tries || 0) + 1; return Object.assign({}, j, { busy: 0, tries, why, wait: now + 2 * 60e3 }, tries >= TRIES ? { stop: true, retry: (j.rests || 0) < RESTS ? now + REST : 0 } : {}); };
 /* two runs that wake together must not take the same step */
 async function claim(env, id, j, now) {
   const p = jobPath(id), s = JSON.stringify(j), r = await env.DB.prepare("INSERT INTO docs (path, coll, data, rev, at) VALUES (?1, 'settings', ?2, 1, ?3) ON CONFLICT(path) DO UPDATE SET data = ?2, rev = rev + 1, at = ?3 WHERE COALESCE(json_extract(data, '$.busy'), 0) < ?4").bind(p, s, now, now - LOST).run(); return r.meta.changes === 1;
 }
 /* a correction in a book whose chapters are all written: the queue looks at the book again */
 export async function wakeBook(env, id) { const S = db(env), j = await S.get(jobPath(id)); if (j && j.d.done) await S.set(jobPath(id), { last: j.d.last }); }
+/* the scenes that stopped the book are long enough now */
+export async function longEnough(env, id, n) { const S = db(env), j = await S.get(jobPath(id)); if (j && j.d.stop && j.d.short === n) await S.set(jobPath(id), Object.assign(j.d, { stop: false, short: 0, why: '', tries: 0, wait: 0 })); }
 /* while the queue works on a book nobody else writes there; n > 0 asks only about that chapter */
 export async function notBusy(env, id, n) {
   const M = await db(env).many([CTL, jobPath(id)]), j = M[jobPath(id)] || {}, q = M[CTL] || {}, run = busy(j, Date.now());
@@ -63,8 +66,17 @@ export async function queueTool(env, a) {
   const S = db(env), q = (await S.get(CTL) || { d: { on: false, books: [] } }).d, act = String(a.action || 'read'), ids = (Array.isArray(a.books) ? a.books : []).map(String), bad = ids.find(id => !known(id)); if (bad) throw new Fault(404, `There is no book “${bad}” with events to write from.`);
   if (act === 'start') { const books = ids.length ? [...new Set(ids)] : q.books; if (!books.length) throw new Fault(400, 'Name the books, in the order of writing.'); await S.set(CTL, { on: true, books, why: '', at: Date.now() }); const M = await S.many(books.map(jobPath)); for (const id of books) { const j = M[jobPath(id)]; if (j && j.done) await S.set(jobPath(id), {}); } }
   else if (act === 'pause') await S.set(CTL, Object.assign(q, { on: false, why: 'Paused by hand.', at: Date.now() }));
-  else if (act === 'resume_book') { if (!ids.length) throw new Fault(400, 'Name the book.'); for (const id of ids) { const j = await S.get(jobPath(id)); if (j && !busy(j.d, Date.now())) await S.set(jobPath(id), Object.assign(j.d, { stop: false, done: 0, tries: 0, wait: 0, why: '', busy: 0 })); } }
+  else if (act === 'resume_book') { if (!ids.length) throw new Fault(400, 'Name the book.'); for (const id of ids) { const j = await S.get(jobPath(id)); if (j && !busy(j.d, Date.now())) await S.set(jobPath(id), Object.assign(j.d, { stop: false, short: 0, retry: 0, rests: 0, done: 0, tries: 0, wait: 0, why: '', busy: 0 })); } }
   else if (act !== 'read') throw new Fault(400, 'The actions are read, start, pause and resume_book.');
   const c = (await S.get(CTL) || { d: { on: false, books: [] } }).d, M = c.books.length ? await S.many(c.books.map(jobPath)) : {}, now = Date.now();
-  return { on: !!c.on, why: c.why || '', books: c.books.map(id => { const j = M[jobPath(id)] || {}; return { book: id, state: j.done ? 'all chapters have a draft' : j.stop ? 'paused itself' : busy(j, now) ? 'working' : c.on ? 'waiting for its turn' : 'waiting', chapter: j.n, step: j.step, failed_tries: j.tries || 0, why: j.why || '' }; }) };
+  return { on: !!c.on, why: c.why || '', books: c.books.map(id => { const j = M[jobPath(id)] || {}; return { book: id, state: j.done ? 'all chapters have a draft' : j.stop ? 'paused itself' : busy(j, now) ? 'working' : c.on ? 'waiting for its turn' : 'waiting', chapter: j.n, step: j.step, failed_tries: j.tries || 0, why: j.why || '', tries_again_at: j.stop && j.retry ? new Date(j.retry).toISOString() : undefined }; }) };
+}
+/* the same switch through the wish of write_literature_chapter, for a Claude whose tool list is older than literature_queue. It can take back only its own pause:
+   every other stop (the teacher's button, the monthly limit, an empty account) writes a new time, and then the mark no longer fits */
+export async function queueWish(env, a) {
+  const act = (/^\s*queue:\s*(read|pause|go on|resume_book)\s*$/i.exec(String(a.wish || '')) || [])[1]; if (!act) throw new Fault(400, 'After “queue:” comes read, pause, go on or resume_book.');
+  const S = db(env), k = act.toLowerCase(), q = await S.get(CTL);
+  if (k === 'pause' && q && q.d.on) { const at = Date.now(); if (!await S.swap(CTL, Object.assign(q.d, { on: false, why: 'Claude paused it.', at, by: at }), q.rev)) throw new Fault(409, 'The queue was changed at this moment. Read it and try again.'); }
+  if (k === 'go on' && !(q && q.d.on)) { if (!q || !q.d.by || q.d.by !== q.d.at) throw new Fault(409, 'Claude did not pause the queue, so only the teacher starts it again, on the shelf of the Literature page.'); if (!await S.swap(CTL, Object.assign(q.d, { on: true, why: '', at: Date.now(), by: 0 }), q.rev)) throw new Fault(409, 'The queue was changed at this moment. Read it and try again.'); }
+  return queueTool(env, k === 'resume_book' ? { action: k, books: [a.book] } : { action: 'read' });
 }
