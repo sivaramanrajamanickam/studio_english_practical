@@ -67,8 +67,8 @@ const about = (l, codes, chars) => `Lesson for Form ${l.form}. ${BQ.unitNote ? B
 Level: ${I.LEVELS[l.form]}.
 Official standards for this lesson, in the exact official wording:\n${codes.length ? codes.map(c => c + ' ' + stdText(l.form, c)).join('\n') : 'None is listed. It is a grammar lesson, so judge the grammar point in the topic, and leave "standards" empty.'}
 Judge a standard only by this wording. ${I.STRAND} Say "yes" only when a task makes pupils do what the wording says, and "unsure" when you cannot tell. Never add another code.
-House rules: ${I.HOUSE} In Mandarin, ${I.YEARS}. A pupil never sits in a class of another form or says so: inside a St Aidan's classroom only the boy of that form has a name. If a scene breaks this, set its "bg" to library and correct its lines so that it is a Quest Club meeting there. Each fact and clue stays the same everywhere. ${I.nameRule(chars)}
-Report only real faults, never taste, and at most the 20 most important. Keep each "why" and "msg" under 15 words. ${I.RULE}`;
+House rules: ${I.HOUSE} ${I.rule('terms')} In Mandarin, ${I.YEARS}. A pupil never sits in a class of another form or says so: inside a St Aidan's classroom only the boy of that form has a name. If a scene breaks this, set its "bg" to library and correct its lines so that it is a Quest Club meeting there. Each fact and clue stays the same everywhere. ${I.nameRule(chars)}
+Report only real faults, never taste, and at most the 20 most important. Keep each "why" and "msg" under 15 words. ${I.RULE}${I.more('check', l.form)}`;
 const same = (a, b) => { const k = t => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, ''); return !!k(a) && (k(a) === k(b) || k(a).length > 14 && k(b).includes(k(a))); };
 function storyPrompt(G, l, codes, chars, open, title, rename) {
   const name = same(title, l.t) || rename;
