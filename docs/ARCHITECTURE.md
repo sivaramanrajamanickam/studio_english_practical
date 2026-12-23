@@ -5,7 +5,7 @@ Plain JavaScript, no build step. `worker/` runs on Cloudflare. `js/` runs in the
 | File | Job |
 |---|---|
 | `js/core.js` | Project graph, asset hashes and versions, stages, quality checks, points and levels, subtitles, pupil copy |
-| `js/anime.js` | The anime design themes. `art.js` picks the theme, this file draws it. A new theme is one entry in `TH`, one in `WASH` and one in `THEMES` |
+| `js/anime.js` | The anime design themes. `art.js` picks the theme, this file draws it. A new built-in theme is one entry in `TH`, one in `WASH` and one in `THEMES`. The teacher's own themes are data (collection `themes`), checked by `clean()` and added by `add()` |
 | `js/art.js`, `js/world.js`, `js/sound.js` | Drawn characters and places, the fictional school, music and effects |
 | `js/player.js` | The six levels, words, act it out, quiz and battle |
 | `js/app.js`, `js/project.js` | The teacher's studio |
@@ -47,7 +47,7 @@ All need the teacher's cookie unless marked. Changes must come from the same sit
 | `POST /api/ai`, `/api/provider`, `/api/models` | AI requests. The key goes in and never comes out |
 | `POST /api/claude` | Create or remove the private Claude address |
 | `GET /api/pupil/<code>` and `/items`, `/lesson/<id>`, `/slides/<id>` | **No sign-in.** Read only, one class, approved work only, teacher notes removed |
-| `/mcp/<token>` | Claude: classes, points, lesson list, slide drafts. It cannot approve or publish |
+| `/mcp/<token>` | Claude: classes, points, lesson list, slide drafts, themes. Characters, stories and line changes go to `proposals`, which the teacher accepts on Home. It cannot approve, publish, delete or read the AI key |
 
 ## Safety
 

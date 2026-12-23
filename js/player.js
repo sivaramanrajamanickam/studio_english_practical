@@ -79,7 +79,7 @@ class Film {
 }
 
 /* ---------- the player ---------- */
-function mount(el, pk, o) { if (o && o.look) A.theme = o.look;
+function mount(el, pk, o) { if (o && o.theme && BQ.anime) BQ.anime.add(o.look, o.theme); if (o && o.look) A.theme = o.look;
   o = o || {}; if (!document.getElementById('plcss')) { const s = document.createElement('style'); s.id = 'plcss'; s.textContent = CSS; document.head.append(s); }
   const lv = Math.max(1, Math.min(6, o.level || 6)), clips = o.clips || {}, st = { tab: 'story', lang: 'both', voice: 'en', slow: false, sc: 0, ln: 0, play: false, q: 0, teams: o.teams || 0, sco: [0, 0, 0, 0], pts: 0, right: 0, foe: 0, us: 0, streak: 0, battle: !!pk.battle, act: 0 }; let run = 0, raf = 0, film = null, dead = false;
   el.innerHTML = `<div class="pl" tabindex="-1"><div class="bar"></div><div class="main"></div><div class="ctl"></div></div>`; const root = el.firstChild, bar = root.children[0], main = root.children[1], ctl = root.children[2];
