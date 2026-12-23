@@ -13,7 +13,7 @@ const USES = [['all', 'All work'], ['story', 'Stories and comics'], ['slides', '
 const learnt = () => BQ.auto ? BQ.auto.learnt() : [];
 /* What goes to the end of a prompt: first what Gemini learnt, then the teacher's own rules, which win */
 function extra(kind, form) {
-  const L = kind === 'check' ? [] : learnt(), T = G.own.filter(r => r.on && (r.use === 'all' || r.use === kind) && (!r.form || r.form === +form)).map(r => r.t);
+  const L = kind === 'check' ? [] : learnt().filter(t => { const m = /^For Form (\d):/.exec(t); return !m || +m[1] === +form; }), T = G.own.filter(r => r.on && (r.use === 'all' || r.use === kind) && (!r.form || r.form === +form)).map(r => r.t);
   return (L.length ? '\nAvoid mistakes from earlier lessons: ' + L.join(' ') : '') + (T.length ? `\nThe teacher’s own rules. Where they differ from a rule above, they win, but the official standards and the JSON form stay as they are:\n- ${T.join('\n- ')}${kind === 'check' ? '\nReport and correct what breaks them.' : ''}` : '');
 }
 const load = async () => { G = Object.assign(NEW(), await app.get(PATH) || {}); return G; };
@@ -43,5 +43,5 @@ act.ownadd = async () => { const $ = s => document.querySelector(s), t = $('#one
 chg.owntext = (v, d) => change(G => { const r = G.own.find(r => r.id === d.id); if (r && v.trim()) r.t = v.trim().slice(0, 600); });
 chg.ownon = (v, d) => change(G => { const r = G.own.find(r => r.id === d.id); if (r) r.on = !!v; });
 act.owndel = d => change(G => { G.own = G.own.filter(r => r.id !== d.id); });
-act.guidekeep = async d => { const t = learnt()[+d.i]; if (!t) return; await add(t, 'all', 0); await act.autoforget(d); toast('Kept as your own rule.'); };
+act.guidekeep = async d => { const t = learnt()[+d.i]; if (!t) return; const m = /^For Form (\d):\s*/.exec(t); await add(m ? t.slice(m[0].length) : t, 'all', m ? +m[1] : 0); await act.autoforget(d); toast('Kept as your own rule.'); };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

@@ -155,3 +155,11 @@ test('the check reads names and not ids, and a note about ids is no fault', () =
   const r = V.applyStory(G, { issues: [{ id: 's0.l0', msg: 'Use agent_aiman instead of q2' }, { id: 's0.l1', msg: '', who: 'Agent Mei' }], pictures: [{ scene: 's0', cast: [{ id: 'Agent Aiman', pose: 'walk', expr: 'worried' }] }] }, 1, [], ch);
   A.deepEqual(r.left, []); A.equal(G.all('line')[1].d.who, 'q3'); A.equal(G.one('scene').d.cast[0].pose, 'walk'); A.ok(V.inner('Use official character IDs for agents: agent_aiman')); A.ok(!V.inner('Scene 4: The key was red before, and now it is blue.')); A.ok(!V.inner('I did not say that the team is idle.'));
 });
+
+test('learnt rules do not drift: no levels, no numbers of options, one rule for each subject, and a level rule stays with its form', () => {
+  const U = BQ.auto, no = ['Keep all vocabulary at CEFR B1 in every lesson.', 'Write the vocabulary at B1 level for all pupils.', 'Always give four options for each multiple choice question.', 'Questions need exactly 3 options to be fair.']; no.forEach(r => A.ok(!U.useful(r), r));
+  const a = 'Always write the moral in both English and Mandarin.', L = U.taughtBy([a], 'Give the moral value in English and in Mandarin.', 1, { ok: 'yes' }); A.deepEqual(L, [a]);
+  A.equal(U.taughtBy([a], 'Replace rare adjectives with simple everyday words.', 2, { ok: 'partly' })[0], 'For Form 2: Replace rare adjectives with simple everyday words.'); A.equal(U.taughtBy([a], 'The clue must stay the same colour in all scenes.', 2, { ok: 'yes' }).length, 2);
+  A.equal(U.tidy([a, 'Give the moral value in English and in Mandarin.', no[0], 'Spell words in the British way, such as colour.']).length, 2);
+  const was = U.learnt; U.learnt = () => ['For Form 2: Use simple words here.']; A.match(BQ.ai.more('story', 2), /simple words/); A.equal(BQ.ai.more('story', 3), ''); U.learnt = was; A.match(BQ.ai.rule('english'), /British spelling/); A.match(BQ.ai.nameRule(), /圣克莱尔中学/);
+});

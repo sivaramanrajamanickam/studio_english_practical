@@ -70,13 +70,19 @@ const official = l => l.sp.filter(c => { const s = BQ.CUR[l.form].std.find(x => 
 const NOW = 3;
 const checked = (v, left) => ({ at: Date.now(), v: NOW, ok: !left.length, plot: (v.plot || []).map(s => [s.k, s.ok]), notes: left.slice(0, 8), std: v.std.map(s => [s.c, s.ok]) });
 /* Reads and corrects. What is still open goes back to Gemini once more, and only what is left after that reaches the teacher. */
-const learn = r => { const L = st.learn = st.learn || [], k = t => t.toLowerCase().replace(/[^a-z]/g, '').slice(0, 40); if (r && r.length > 24 && !V.inner(r) && !/\d\.\d|\b(?:codes?|standards?|house rules?|DSKP|json|scene \d)\b/i.test(r) && !(st.forgot || []).includes(r) && !L.some(x => k(x) === k(r))) L.unshift(r); st.learn = L.slice(0, 10); };
+/* A learnt rule is short advice about faults that come back. Refused: codes, ids, levels and numbers of options, because those are fixed or differ by lesson.
+   Two rules about the same thing count as one. A rule that came from a level fault is kept for that form only: it starts with "For Form 2:". */
+const usable = r => !!r && r.length > 24 && !V.inner(r) && !/\d\.\d|\b(?:codes?|standards?|house rules?|DSKP|json|scene \d|CEFR|[ABC][12])\b|\b(?:\d+|two|three|four|five|six)\b[^.]{0,30}\b(?:options?|choices|answers?)\b/i.test(r);
+const DULL = new Set('always never must should that with from this they them their when have each every make sure use used using avoid only and the for not are keep give given include provide ensure both into form lesson story stories'.split(' ')), gist = t => new Set(String(t).toLowerCase().replace(/^for form \d:/, '').split(/[^a-z\u4e00-\u9fff]+/).filter(w => w.length > 2 && !DULL.has(w) || /[\u4e00-\u9fff]/.test(w)).map(w => w.replace(/(?:ing|ed|es|s)$/, '').slice(0, 6))), forForm = t => (/^For Form (\d):/.exec(t) || [])[1] || '';
+const alike = (a, b) => { if (forForm(a) && forForm(b) && forForm(a) !== forForm(b)) return false; const A = gist(a), B = gist(b), n = [...A].filter(w => B.has(w)).length; return n > 1 && n >= Math.min(A.size, B.size) * .5; };
+const tidy = L => L.reduce((a, t) => usable(t) && !a.some(x => alike(x, t)) ? [...a, t] : a, []).slice(0, 10);
+const learn = (t, form, level) => { const L = st.learn = st.learn || [], r = usable(t) && level && level.ok !== 'yes' && form && !forForm(t) ? `For Form ${form}: ${t}` : t; if (usable(t) && ![...(st.forgot || []), ...L].some(x => x === r || alike(x, r))) L.unshift(r); st.learn = L.slice(0, 10); };
 /* An earlier title that shares its special word, such as two stories "in the Static" */
 const PLAIN = new Set('school story secret great first night morning lost missing mystery day time club quest agency case library church english under before after about their there where with from that this'.split(' ')), bits = t => String(t || '').toLowerCase().match(/[a-z]{4,}/g) || [];
 const clash = (t, id) => { const b = bits(t).filter(w => !PLAIN.has(w)); return D.projects.filter(p => p.cover && p.lesson !== id && bits(p.title).some(w => b.includes(w))).slice(0, 5).map(p => p.title).join('; '); };
 async function readStory(G, l, open, title) {
   let name = null; V.speakers(G); const near = clash(title, l.id);
-  const once = async op => { const o = await request('check', V.storyPrompt(G, l, official(l), D.chars, op, name ? name[0] : title, name ? '' : near), { json: true }), v = V.verdict(o, l, official(l)), a = V.applyStory(G, o, l.form, official(l), D.chars), t = I.str(o.title, 120), tz = I.str(o.titleZh, 120); if (t && tz && (V.same(title, l.t) || near) && !V.same(t, l.t)) name = [t, tz]; learn(v.rule); return { v, name, n: a.n, left: a.left, done: a.done }; };
+  const once = async op => { const o = await request('check', V.storyPrompt(G, l, official(l), D.chars, op, name ? name[0] : title, name ? '' : near), { json: true }), v = V.verdict(o, l, official(l)), a = V.applyStory(G, o, l.form, official(l), D.chars), t = I.str(o.title, 120), tz = I.str(o.titleZh, 120); if (t && tz && (V.same(title, l.t) || near) && !V.same(t, l.t)) name = [t, tz]; learn(v.rule, l.form, v.level); return { v, name, n: a.n, left: a.left, done: a.done }; };
   const short = V.rich(G, l); if (short.fix.length) open = [...(open || []), ...short.fix];
   if (G.all('q').filter(q => q.d.skill === 'Reading').length < 2) open = [...(open || []), 'Fewer than two Reading questions are left. Add Reading questions until there are two.'];
   const r = await once(open), more = [...r.v.notes, ...r.v.weak, ...r.left, ...V.rich(G, l).fix]; if (r.v.bad || !more.length) return r;
@@ -125,7 +131,7 @@ async function recheck(l, p, list, force) {
 }
 const askDeck = l => q => request('slides', q.prompt + I.more('slides', l.form), { system: q.system, fmt: 'json' });
 async function readDeck(l, deck, opts, open) {
-  const once = async (d, op) => { const o = await request('check', V.deckPrompt(d, l, official(l), D.chars, op), { json: true }), v = V.verdict(o, l, official(l)), a = V.applyDeck(l.id, d, o, opts); learn(v.rule); return { v, deck: a.deck, n: a.n }; };
+  const once = async (d, op) => { const o = await request('check', V.deckPrompt(d, l, official(l), D.chars, op), { json: true }), v = V.verdict(o, l, official(l)), a = V.applyDeck(l.id, d, o, opts); learn(v.rule, l.form, v.level); return { v, deck: a.deck, n: a.n }; };
   const r = await once(deck, [...(open || []), ...BQ.slidemaker.problems(l.id, deck, opts)]), more = [...r.v.notes, ...r.v.weak, ...BQ.slidemaker.problems(l.id, r.deck, opts)]; if (r.v.bad || !more.length) return r;
   try { const q = await once(r.deck, more); return Object.assign(q, { n: q.n + r.n }); } catch (e) { if (e.halt) throw e; console.warn(e); return r; }
 }
@@ -157,7 +163,7 @@ async function work() {
   try {
     await save({ run: ME, dev: DEV, on: true, why: 'Starting.' });
     /* Notes and rules about ids from older checks are not faults. They go, at no cost. */
-    st.learn = (st.learn || []).filter(t => !V.inner(t));
+    st.learn = tidy(st.learn || []);
     for (const p of await app.store.list('projects')) if (p.review && (p.review.notes || []).some(V.inner)) { const notes = p.review.notes.filter(t => !V.inner(t)); await patch(p, { review: Object.assign({}, p.review, { notes, ok: !notes.length }) }); }
     for (;;) {
       let j; for (let i = 0; !j; i++) try { j = await next(); if (!j) break; } catch (e) { if (i > 30) throw e; await rest(6e4, 'The studio did not answer. Trying again soon.'); } if (!j && (st.only || []).length) throw halt('Finished: the chosen lessons are ready to read.'); if (!j) throw halt('Finished: every lesson in the plan has a story and slides.'); const e = { id: j.l.id, form: j.l.form, w: j.l.w, t: j.l.t, at: 0, notes: [] };
@@ -205,5 +211,5 @@ app.views.auto = () => {
   <small>Keep this tab open and the computer awake. You can use other tabs. If the tab closes, open the studio again and it goes on from the same lesson. When the money is nearly used up, and when it stops, you get an alert here and a notice on this computer. Everything stays a draft until you approve it. No voices, music or video are made.</small></section>
   ${needs()}<div class="card row"><div><b>Guide for Gemini</b><br><small>All rules that go with its work${(st.learn || []).length ? `, and ${st.learn.length} it has learnt by itself` : ''}. You can read, add and change them.</small></div><span class="sp"></span>${btn('Open the guide', 'nav', { v: 'guide' }, 's')}</div><section class="card stack"><div class="row"><h2>Made so far</h2><span class="sp"></span><small>${n} stories and ${k} slide decks of ${O.length} lessons</small></div>${st.log.length ? st.log.map(e => `<div class="row"><div><b>${h(e.title || e.t)}</b><br><small>Form ${e.form}, Week ${e.w}, ${time(e.at)}${e.rm ? `, RM${e.rm.toFixed(2)}` : ''}. ${e.fail ? 'Not finished: ' + h(e.fail) : [e.pid && 'Story', e.deck && 'Slides'].filter(Boolean).join(' and ') + (e.redo ? ', made again. The earlier version is kept.' : e.re ? ', checked again.' : '.')} ${h(e.notes.map(x => x.replace(/\.$/, '')).join('. '))}</small></div><span class="sp"></span>${e.pid ? btn('Open', 'open', { id: e.pid }, 's') + ((st.again || []).includes(e.id) ? '<small>Will be made again</small>' : btn('Make again', 'autoredo', { id: e.id }, 's')) : ''}${e.deck ? btn('Slides', 'maker', { id: e.id }, 's') : ''}</div>`).join('') : '<p class="soft">Nothing yet.</p>'}</section>`;
 };
-BQ.auto = { learnt: () => st && st.learn || [], useful: r => { const was = st; st = { learn: [] }; learn(r); const L = st.learn; st = was; return L.length > 0; }, faults, order: ORDER };
+BQ.auto = { learnt: () => st && st.learn || [], useful: r => { const was = st; st = { learn: [] }; learn(r); const L = st.learn; st = was; return L.length > 0; }, tidy, taughtBy: (L, r, form, level) => { const was = st; st = { learn: [...L] }; learn(r, form, level); const x = st.learn; st = was; return x; }, faults, order: ORDER };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
