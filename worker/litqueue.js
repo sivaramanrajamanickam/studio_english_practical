@@ -2,20 +2,25 @@
    Cloudflare wakes it once a minute (triggers in wrangler.jsonc). Each time it takes ONE step of ONE chapter, so three books at most are in work at the same time
    and a slow answer has minutes, not one minute. Steps are those of write_literature_chapter; step 5 runs again once when many faults are left.
    settings/litqueue: { on, books, why, at }    settings/litjob-<book>: { n, step, tries, busy, wait, fives, stop, why, last }
+   A finished draft whose words left the text with a correction by hand gets step 6 again, once, some minutes after the last correction.
    All money rules are those of ask(): the monthly limit stops the queue, and so does an empty account. */
 import { db, Fault } from './index.js';
 import { litBook, litWrite } from './mcp.js';
 const LIT = globalThis.BQ.lit, CTL = 'settings/litqueue', jobPath = id => 'settings/litjob-' + id, SIDE = 3, LOST = 6 * 60e3, MANY = 8, TRIES = 3, UNCHECKED = 'The check has not run yet.';
+const QUIET = 5 * 60e3;
+export const STALE = 3;
 const known = id => LIT.BOOKS.find(b => b.id === id && b.beats);
 const busy = (j, now) => !!j && !!j.busy && now - j.busy < LOST;
 
-/* the next chapter and step of a book, read from what is saved; null when every chapter has a finished draft */
+/* the next chapter and step of a book, read from what is saved; null when every chapter has a finished draft, { until } when only a repair is left and somebody may still be correcting */
 async function nextOf(env, b, job) {
-  const N = Object.keys(b.beats).map(Number).filter(n => !b.fixed.has(n)).sort((x, y) => x - y), one = (p, q) => env.DB.prepare(`SELECT path, ${q} AS x, json_extract(data, '$.hand') AS hand, json_extract(data, '$.left[0]') AS note FROM docs WHERE path IN (${N.map(() => '?').join(',')})`).bind(...N.map(p)).all().then(r => Object.fromEntries(r.results.map(r => [r.path, r])));
+  const N = Object.keys(b.beats).map(Number).filter(n => !b.fixed.has(n)).sort((x, y) => x - y), one = (p, q) => env.DB.prepare(`SELECT path, ${q} AS x, json_extract(data, '$.hand') AS hand, json_extract(data, '$.left[0]') AS note, json_extract(data, '$.stale') AS stale, json_extract(data, '$.at') AS at FROM docs WHERE path IN (${N.map(() => '?').join(',')})`).bind(...N.map(p)).all().then(r => Object.fromEntries(r.results.map(r => [r.path, r])));
   const draft = n => `settings/lit-${b.id}-${n}`, part = n => `settings/litpart-${b.id}-${n}`, pack = n => `packages/lit-${b.id}-${n}`;
   const D = await one(draft, "json_array_length(data, '$.c.questions')"), T = await one(part, "json_array_length(data, '$.scenes')"), O = await one(pack, '1');
+  /* a chapter that waits for its second check goes first, because its job would forget that */
+  const old = N.filter(n => { const d = D[draft(n)]; return !O[pack(n)] && d && d.x >= 5 && d.hand && d.stale >= STALE; }), due = old.find(n => D[draft(n)].at + QUIET <= Date.now()); if (due && !(job && job.again)) return { n: due, step: 6 };
   for (const n of N) { if (O[pack(n)]) continue; const d = D[draft(n)]; if (!d) { const t = T[part(n)]; return { n, step: Math.min(4, Math.floor((t && t.x || 0) / 2) + 1) }; } if (d.x >= 5) continue; return { n, step: !d.hand && (d.note === UNCHECKED || job && job.n === n && job.again) ? 5 : 6 }; }
-  return null;
+  return old.length ? { until: Math.min(...old.map(n => D[draft(n)].at)) + QUIET } : null;
 }
 async function save(env, id, job) { await db(env).set(jobPath(id), job); }
 
@@ -26,7 +31,7 @@ export async function runQueue(env) {
     let j = job(id); if (j.stop || j.done || busy(j, now) || j.wait > now) continue; const b = known(id);
     /* a step that never came back counts as a failed try */
     if (j.busy) { j = fail(j, 'The step did not come back in time.', now); if (j.stop) { await save(env, id, j); continue; } }
-    const w = await nextOf(env, b, j); if (!w) { await save(env, id, { done: now, last: j.last }); continue; }
+    const w = await nextOf(env, b, j); if (!w) { await save(env, id, { done: now, last: j.last }); continue; } if (w.until) { await save(env, id, Object.assign(j, { busy: 0, again: false, wait: w.until })); continue; }
     if (j.n !== w.n) j = { n: w.n, tries: 0, fives: 0, last: j.last }; Object.assign(j, w, { busy: now }); if (!await claim(env, id, j, now)) return;
     try {
       const r = await litWrite(env, { book: id, chapter: w.n, step: w.step }); Object.assign(j, { busy: 0, tries: 0, why: '', last: now });
@@ -47,6 +52,8 @@ const fail = (j, why, now) => { const tries = (j.tries || 0) + 1; return Object.
 async function claim(env, id, j, now) {
   const p = jobPath(id), s = JSON.stringify(j), r = await env.DB.prepare("INSERT INTO docs (path, coll, data, rev, at) VALUES (?1, 'settings', ?2, 1, ?3) ON CONFLICT(path) DO UPDATE SET data = ?2, rev = rev + 1, at = ?3 WHERE COALESCE(json_extract(data, '$.busy'), 0) < ?4").bind(p, s, now, now - LOST).run(); return r.meta.changes === 1;
 }
+/* a correction in a book whose chapters are all written: the queue looks at the book again */
+export async function wakeBook(env, id) { const S = db(env), j = await S.get(jobPath(id)); if (j && j.d.done) await S.set(jobPath(id), { last: j.d.last }); }
 /* while the queue works on a book nobody else writes there; n > 0 asks only about that chapter */
 export async function notBusy(env, id, n) {
   const M = await db(env).many([CTL, jobPath(id)]), j = M[jobPath(id)] || {}, q = M[CTL] || {}, run = busy(j, Date.now());
