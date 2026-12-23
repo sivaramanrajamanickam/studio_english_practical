@@ -139,7 +139,7 @@ function refresh(G, id, log) {
 }
 /* Which assets would a change touch? kind: auto (instant, free), ai (needs Claude), hand (teacher) */
 function impact(G) {
-  return G.stale().map(n => ({ id: n.id, type: n.type, why: G.reasons(n.id).map(r => r.why), kind: (n.type === 'ven' || n.type === 'vzh') && n.d.src === 'recorded' ? 'hand' : AUTO.includes(n.type) ? 'auto' : AINEED.includes(n.type) ? 'ai' : 'hand' }))
+  return G.stale().map(n => ({ id: n.id, type: n.type, why: G.reasons(n.id).map(r => r.why), kind: (n.type === 'ven' || n.type === 'vzh') && n.d.src !== 'device' ? 'hand' : AUTO.includes(n.type) ? 'auto' : AINEED.includes(n.type) ? 'ai' : 'hand' }))
     .sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type));
 }
 function sync(G, log, ids) { // refresh chosen instant assets in dependency order; repeats because one can feed another
@@ -147,10 +147,10 @@ function sync(G, log, ids) { // refresh chosen instant assets in dependency orde
   for (let r = 0; r < 4; r++) { const s = impact(G).filter(x => x.kind === 'auto' && ok(G.n[x.id])); if (!s.length) break; s.forEach(x => { if (G.outdated(x.id) && refresh(G, x.id, log) && !done.includes(x.id)) done.push(x.id); }); }
   return done;
 }
-/* Create every derived asset that is missing. */
+/* Create every derived asset that is missing. The animation video is made only when the teacher asks for it: want ['clip']. */
 function complete(G, want, by) {
   const made = [], add = (type, d, o) => { const n = G.put({ type, d, o, by: 'studio', st: 'draft' }); const m = MAKE[type](G, n); Object.assign(n.d, m.d); n.deps = m.deps; made.push(n.id); return n; };
-  const W = t => !want || want.includes(t);
+  const film = G.all('clip').length > 0, W = t => want ? want.includes(t) : t !== 'clip' || film;
   for (const s of G.all('scene')) {
     if (W('art') && !byScene(G, 'art', s.id)) add('art', { scene: s.id, props: s.d.props || [] }, s.o);
     if (W('mus') && !byScene(G, 'mus', s.id)) { const n = G.put({ type: 'mus', o: s.o, by: 'studio', d: { scene: s.id, track: s.d.music || 'calm', vol: .35, sfx: s.d.sfx || '' }, deps: [G.dep(s.id, null)] }); made.push(n.id); }
@@ -200,12 +200,12 @@ const STAGES = [
   ['brief', 'Project brief', 'plan'], ['std', 'Curriculum mapping', 'plan'], ['goals', 'Learning objectives', 'plan'], ['ref', 'Reference materials', 'plan'],
   ['story', 'Story outline', 'story'], ['cast', 'Character selection', 'story'], ['scene', 'Storyboard', 'board'], ['art', 'Scene illustrations', 'board'],
   ['line', 'English dialogue', 'words'], ['tr', 'Mandarin translation', 'words'], ['vocab', 'Vocabulary and grammar', 'words'], ['voice', 'Audio and voices', 'sound'],
-  ['q', 'Comprehension activities', 'quiz'], ['panel', 'Static comic', 'comic'], ['clip', 'Animated comic', 'anim'], ['mus', 'Music and sound effects', 'sound'], ['sub', 'Subtitles', 'anim'],
-  ['full', 'Full animation', 'anim'], ['plan', 'Classroom presentation', 'plan'], ['assess', 'Assessment', 'quiz'], ['note', 'Teacher notes', 'plan'], ['publish', 'Export and publishing', 'publish']];
+  ['q', 'Comprehension activities', 'quiz'], ['panel', 'Static comic', 'comic'], ['clip', 'Animation video', 'anim'], ['mus', 'Music and sound effects', 'sound'], ['sub', 'Subtitles', 'anim'],
+  ['full', 'Paid video clip', 'anim'], ['plan', 'Classroom presentation', 'plan'], ['assess', 'Assessment', 'quiz'], ['note', 'Teacher notes', 'plan'], ['publish', 'Export and publishing', 'publish']];
 const RANK = ['failed', 'outdated', 'none', 'suggested', 'review', 'draft', 'approved', 'published'];
 function stageStatus(G, key, meta) {
   const L = { goals: 'std', vocab: 'word', voice: 'ven', assess: 'q' }, lines = G.all('line').length, sc = G.all('scene').length;
-  if (key === 'full') return 'later';
+  if (key === 'full' || key === 'clip' && !G.all('clip').length) return 'later'; // both are the teacher's choice
   if (key === 'publish') return meta && meta.pub ? (meta.pub.hash === contentHash(G) ? 'published' : 'outdated') : 'none';
   if (key === 'cast') { const n = new Set(G.all('scene').flatMap(s => s.d.cast.map(c => c.id))).size; return n ? stageStatus(G, 'scene', meta) : 'none'; }
   if (key === 'goals') { const s = G.one('std'); return s && (s.d.goals || []).length ? s.st : 'none'; }
@@ -225,7 +225,7 @@ function nextSteps(G, meta) {
   const nb = G.all('scene').filter(s => !(s.d.prose || []).length).length; if (nb) add('book', nb === S ? 'Write the story book' : 'Write the missing story book pages', 'Pupils on the first three levels read the lesson as a real story.', 'story', 'book');
   if (!c('word') || !c('gram')) add('lang', 'Add vocabulary and grammar', 'Pupils need the key words and one grammar point.', 'words', 'language');
   if (c('q') < 4) add('q', 'Create comprehension questions', c('q') ? 'Only ' + c('q') + ' so far. Four or more fills the challenge slot.' : 'There are none yet.', 'quiz', 'questions');
-  const miss = []; if (c('art') < S) miss.push('pictures'); if (c('ven') < L) miss.push('voices'); if (c('panel') < S) miss.push('comic'); if (c('clip') < S) miss.push('animation');
+  const miss = []; if (c('art') < S) miss.push('pictures'); if (c('ven') < L) miss.push('voices'); if (c('panel') < S) miss.push('comic'); if (c('clip') && c('clip') < S) miss.push('animation');
   if (miss.length) add('media', 'Make the ' + miss.join(', ').replace(/, ([^,]*)$/, ' and $1'), 'These are drawn from your storyboard at once, at no AI cost.', 'comic', 'media');
   if (!G.one('plan')) add('plan', 'Add the 30-minute lesson plan', 'It uses the standard six-part structure.', 'plan', 'plan');
   const sug = Object.values(G.n).filter(n => ['suggested', 'review', 'draft'].includes(n.st)).length;
@@ -268,7 +268,7 @@ function quality(G, meta, refs) {
   if (Q.length >= 3 && !qb) add('Questions', 'pass', Q.length + ' questions have valid answers, explanations and a source.');
   // media
   const stale = impact(G); stale.length ? add('Media', 'fail', stale.length + ' items are outdated.', 'Update them below.', 'publish') : S.length && add('Media', 'pass', 'Nothing is outdated.');
-  const m = [['art', S.length, 'illustrations'], ['ven', lines.length, 'English voices'], ['panel', S.length, 'comic scenes'], ['clip', S.length, 'animated scenes'], ['sub', lines.length, 'subtitles']].filter(a => G.all(a[0]).length < a[1]); m.forEach(a => add('Media', 'fail', (a[1] - G.all(a[0]).length) + ' ' + a[2] + ' are missing.', 'Press Make the missing media.', 'publish')); if (!m.length && S.length) add('Media', 'pass', 'Pictures, voices, comic, animation and subtitles are all present.');
+  const m = [['art', S.length, 'illustrations'], ['ven', lines.length, 'English voices'], ['panel', S.length, 'comic scenes'], ['clip', G.all('clip').length && S.length, 'animated scenes'], ['sub', lines.length, 'subtitles']].filter(a => G.all(a[0]).length < a[1]); m.forEach(a => add('Media', 'fail', (a[1] - G.all(a[0]).length) + ' ' + a[2] + ' are missing.', 'Press Make the missing media.', 'publish')); if (!m.length && S.length) add('Media', 'pass', 'Pictures, voices, comic and subtitles are all present.' + (G.all('clip').length ? ' So is the animation video.' : ' You have not asked for an animation video, so level 6 shows the animated comic.'));
   const crowd = G.all('sub').filter(s => s.d.en.length > 120); if (crowd.length) add('Media', 'warn', crowd.length + ' subtitles are long for a smartboard.', 'Split the line in two.', 'words', crowd[0].d.line);
   // lesson
   const P = G.one('plan'), tot = P ? P.d.steps.reduce((a, s) => a + (+s.min || 0), 0) : 0; !P ? add('Lesson design', 'fail', 'There is no lesson plan.', 'Add it in Plan.', 'plan') : Math.abs(tot - 30) > 5 ? add('Lesson design', 'warn', 'The plan takes ' + tot + ' minutes.', 'Aim for about 30.', 'plan') : add('Lesson design', 'pass', 'The plan takes ' + tot + ' minutes.');
@@ -285,14 +285,16 @@ const langHash = G => { const P = G.all('scene').flatMap(s => s.d.prose || []); 
 function pack(G, meta, chars) {
   const cast = {}; const S = G.all('scene').map(s => { const a = byScene(G, 'art', s.id), c = byScene(G, 'clip', s.id), m = byScene(G, 'mus', s.id), p = byScene(G, 'panel', s.id); const A = a ? a.d : s.d; A.cast.forEach(x => { const k = chars['ch:' + x.id]; if (k) cast[x.id] = { name: k.d.name, zh: k.d.zh, look: k.d.look, voice: k.d.voice }; });
     const at = id => A.cast.find(c => c.id === id);
-    return { title: s.d.title, prose: (s.d.prose || []).filter(p => p.en).map(p => ({ en: p.en, zh: p.zh || '' })), action: s.d.move === 'shake', art: { bg: A.bg, time: A.time, cast: A.cast, props: A.props || [], fx: A.fx || '', img: A.img || '' }, move: c ? c.d.move : 'pushin', trans: c ? c.d.trans : 'fade', music: m ? m.d.track : 'calm', vol: m ? m.d.vol : .35, sfx: m ? m.d.sfx : '',
+    return { title: s.d.title, prose: (s.d.prose || []).filter(p => p.en).map(p => Object.assign({ en: p.en, zh: p.zh || '' }, p.cen ? { cen: p.cen } : {}, p.czh ? { czh: p.czh } : {})), action: s.d.move === 'shake', art: { bg: A.bg, time: A.time, cast: A.cast, props: A.props || [], fx: A.fx || '', img: A.img || '' }, move: c ? c.d.move : 'pushin', trans: c ? c.d.trans : 'fade', music: m ? m.d.track : 'calm', vol: m ? m.d.vol : .35, sfx: m ? m.d.sfx : '',
       frames: p ? p.d.frames.map(f => Object.assign({ zoom: f.zoom || 0, sfx: f.sfx || '' }, f.k ? { k: f.k, who: f.who || '', cap: f.cap || '', ex: f.ex || {}, po: f.po || {} } : {}, { b: f.b.map(b => ({ who: b.who, kind: b.kind, en: b.en, zh: b.zh })) })) : [],
       lines: lineIds(G, s.id).map(l => { const u = byLine(G, 'sub', l.id), e = byLine(G, 'ven', l.id), z = byLine(G, 'vzh', l.id); if (l.d.who && !cast[l.d.who]) { const k = chars['ch:' + l.d.who]; if (k) cast[l.d.who] = { name: k.d.name, zh: k.d.zh, look: k.d.look, voice: k.d.voice }; }
         const F = at(l.d.who) ? feel(l.d, at(l.d.who)) : {};
-        return { who: l.d.who, kind: l.d.kind, expr: F.expr || '', pose: F.pose || '', en: u ? u.d.en : l.d.en, zh: u ? u.d.zh : '', sec: u ? u.d.sec : enSec(l.d.en), cen: e && e.d.src === 'recorded' ? e.d.clip : '', czh: z && z.d.src === 'recorded' ? z.d.clip : '' }; }) }; });
-  const st = G.one('story'); return { v: 1, title: st ? st.d.title : meta.title, titleZh: st ? st.d.titleZh : '', form: meta.form, week: meta.week, battle: !!(meta.battle), script: meta.script || 'hans', cast, scenes: S,
+        return { who: l.d.who, kind: l.d.kind, expr: F.expr || '', pose: F.pose || '', en: u ? u.d.en : l.d.en, zh: u ? u.d.zh : '', sec: u ? u.d.sec : enSec(l.d.en), cen: e && e.d.src !== 'device' ? e.d.clip : '', czh: z && z.d.src !== 'device' ? z.d.clip : '' }; }) }; });
+  const st = G.one('story'); return { v: 1, title: st ? st.d.title : meta.title, titleZh: st ? st.d.titleZh : '', form: meta.form, week: meta.week, battle: !!(meta.battle), film: G.all('clip').length > 0, script: meta.script || 'hans', cast, scenes: S,
     words: G.all('word').map(w => clone(w.d)), grammar: G.all('gram').map(w => clone(w.d)), qs: G.all('q').map(q => ({ kind: q.d.kind, q: q.d.q, zh: q.d.zh, opts: q.d.opts, ans: q.d.ans, why: q.d.why })) };
 }
+/* the saved sounds a class needs at a level */
+const clipIds = (pk, lv) => [...new Set(pk.scenes.flatMap(s => [...(lv >= 3 ? s.lines.flatMap(l => [l.cen, l.czh]) : []), ...(lv === 3 ? (s.prose || []).flatMap(p => [p.cen, p.czh]) : []), ...(lv >= 3 && /^g_/.test(s.music || '') ? [s.music] : [])]).filter(Boolean))];
 function subtitles(pk, lang, fmt) {
   let t = 0, i = 1, out = fmt === 'vtt' ? 'WEBVTT\n\n' : ''; const z = (n, k) => String(n).padStart(k || 2, '0'), f = s => { const ms = Math.round(s * 1000); return z(Math.floor(ms / 36e5)) + ':' + z(Math.floor(ms / 6e4) % 60) + ':' + z(Math.floor(ms / 1000) % 60) + (fmt === 'vtt' ? '.' : ',') + z(ms % 1000, 3); };
   t += TITLE; pk.scenes.forEach(s => { t += .6; s.lines.forEach(l => { const x = lang === 'en' ? l.en : lang === 'zh' ? l.zh : l.en + '\n' + l.zh; out += (fmt === 'vtt' ? '' : i + '\n') + f(t) + ' --> ' + f(t + l.sec) + '\n' + x + '\n\n'; i++; t += l.sec + .5; }); t += .5; }); return out;
@@ -312,5 +314,5 @@ function award(cls, pts, why, needs) { // returns {cls, from, to}; points never 
   return { from, to, cls: Object.assign({}, cls, { points: p, level: to, log: [{ at: Date.now(), pts, why: why || '', p, from, to }].concat(cls.log || []).slice(0, 200) }) };
 }
 const stepLevel = (cls, dir, needs) => { const cur = levelFor(cls.points || 0, needs), t = Math.max(1, Math.min(6, cur + dir)), N = i => needs && needs[i] != null ? needs[i] : LEVELS[i].need; return N(t - 1) - (cls.points || 0); };
-BQ.core = { clone, hash, uid, TYPES, partHash, hasWord, Graph, MAKE, AUTO, enSec, zhSec, frames, feel, comicPages, cues, refresh, impact, sync, complete, fromScript, addWords, addGram, addQs, STAGES, stageStatus, contentHash, nextSteps, PLAN, quality, langHash, pack, subtitles, TITLE, LEVELS, levelFor, award, stepLevel, lineIds, trOf, byLine, byScene };
+BQ.core = { clone, hash, uid, TYPES, partHash, hasWord, Graph, MAKE, AUTO, enSec, zhSec, frames, feel, comicPages, cues, refresh, impact, sync, complete, fromScript, addWords, addGram, addQs, STAGES, stageStatus, contentHash, nextSteps, PLAN, quality, langHash, clipIds, pack, subtitles, TITLE, LEVELS, levelFor, award, stepLevel, lineIds, trOf, byLine, byScene };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

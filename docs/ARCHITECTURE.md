@@ -46,9 +46,10 @@ All need the teacher's cookie unless marked. Changes must come from the same sit
 | `POST /api/award {id, pts, why}`, `/api/step {id, dir}`, `/api/needs {needs}` | Points and levels |
 | `POST /api/now {id, kind, item}`, `/api/code {id}` | Choose what the class screen shows. Replace the classroom link |
 | `POST /api/ai`, `/api/provider`, `/api/models` | AI requests. The key goes in and never comes out |
-| `POST /api/film`, `/api/film/set`, `GET, PUT /api/film/<id>/<n>`, `GET /api/film/<id>/raw` | Paid clips (Gemini Omni). The caller must send the agreed price, and the monthly US dollar budget is checked first. Prices are in `js/ai.js` (`FILM`) |
+| `POST /api/film`, `/api/film/own` (a video the teacher uploads, free), `/api/film/set`, `GET, PUT /api/film/<id>/<n>`, `GET /api/film/<id>/raw` | Paid clips (Gemini Omni). The caller must send the agreed price, and the monthly ringgit maximum is checked first (`moneyGate` in `js/ai.js`, where all prices are) |
+| `POST /api/speech`, `/api/tune` | Optional Google voices and music (`worker/audio.js`). They count toward the same monthly maximum. Google's answer passes straight to the browser, which shrinks it to MP3 (`vendor/lamejs.js`, LGPL) and saves it once under `audio/` |
 | `POST /api/claude` | Create or remove the private Claude address |
-| `GET /api/pupil/<code>` and `/items`, `/lesson/<id>`, `/slides/<id>`, `/film/<id>/<n>` (level 6, released clips) | **No sign-in.** Read only, one class, approved work only, teacher notes removed |
+| `GET /api/pupil/<code>` and `/items`, `/lesson/<id>`, `/lesson/<id>/clips/<page>` (saved voices and music, from level 3), `/slides/<id>`, `/film/<id>/<n>` (level 6, released clips) | **No sign-in.** Read only, one class, approved work only, teacher notes removed |
 | `/mcp/<token>` | Claude: classes, points, lesson list, slide drafts, themes. Characters, stories and line changes go to `proposals`, which the teacher accepts on Home. It cannot approve, publish, delete or read the AI key |
 
 ## Safety
@@ -63,3 +64,6 @@ All need the teacher's cookie unless marked. Changes must come from the same sit
 - Each scene keeps `prose`, a list of `{en, zh}` paragraphs. Levels 1 to 3 show it as a book; without prose they show the dialogue cards. `K.quality` checks its length and Mandarin.
 - `K.frames(G, scene, cut)` chooses comic frames: `short`, automatic, or `long`. `k` is the camera: `wide`, `two`, `solo`, `close`, `react` or `act`. `K.comicPages` lays them out for the screen and the PDF.
 - A head is drawn in three layers (`.hb` back hair, `.ft` face, `.hf` front hair) inside `.rig`. `life()` in `js/player.js` turns, nods and blinks it, and `shape()` picks the mouth from the letter that `BQ.sound.pos()` says is being spoken.
+- The animation video (`clip`) is made only when the teacher presses the button: `K.complete(G, ['clip'])`. Without it, level 6 shows the animated comic. Nothing in `worker/mcp.js` can make voices, music or video.
+- A Google voice has `src: 'google'`. Like a recording, it is never replaced by itself. Its id is made from the words, voice and style, so the same line is paid for once.
+- Money: `usage/<month>` keeps `text` and `film` (voices, music and video) in US dollars. A careful guess is added before each request and corrected afterwards. Limits are `rm`, `media` and `fx`.

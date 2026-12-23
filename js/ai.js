@@ -3,19 +3,36 @@
 (function (g) {
 const BQ = g.BQ = g.BQ || {}; const K = BQ.core;
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-const LIMITS = { day: 40, month: 400, project: 60, warn: 80, film: 5 };
+const LIMITS = { day: 40, month: 400, project: 60, warn: 80, rm: 100, media: 25, fx: 4.4 };
+/* The monthly maximum is in ringgit. fx is ringgit for one US dollar, kept a little above the real rate as a margin.
+   Text prices are US dollars for a million tokens in and out (Google's 2027 list, so the count is never too low). */
+const PRO = 'gemini-3.1-pro-preview', textRate = m => /claude/.test(m) ? [5, 25] : /pro/.test(m) ? [2, 12] : /flash-lite/.test(m) ? [.3, 2.5] : /flash/.test(m) ? [1.5, 7.5] : [5, 25];
+const ANSWER = { script: 16000, adapt: 16000, prose: 14000, slides: 6000, test: 300 }, textCost = (m, inn, out) => { const r = textRate(m); return (inn * r[0] + out * r[1]) / 1e6; }, textGuess = (m, chars, task) => textCost(m, chars / 3, ANSWER[task] || 4000);
+const spent = use => { const media = use.film || 0, text = use.text != null ? use.text : (use.tokens || 0) * 7.5e-6; return { media, text, all: media + text }; };
+function moneyGate(set, use, cost, media) { const L = Object.assign({}, LIMITS, set.limits), s = spent(use), left = Math.min(L.rm / L.fx - s.all, media ? L.media / L.fx - s.media : 1e9), ok = cost > 0 ? cost <= left + 1e-9 : left > 1e-9, whole = L.rm / L.fx - s.all < (cost || 1e-9); return ok ? { ok, left } : { ok, left: Math.max(0, left), why: whole ? `This would go over your maximum of RM${L.rm} for the month. RM${(s.all * L.fx).toFixed(2)} is used. You can change it in Usage and limits.` : `This would go over your RM${L.media} for voices, music and video this month. RM${(s.media * L.fx).toFixed(2)} is used. You can change it in Usage and limits.` }; }
 /* paid clips: Google's price in US dollars for one second, sound included (December 2026) */
 const FILM = { model: 'gemini-omni-1.2-flash', rate: { '360p': .0232, '720p': .0695 }, secs: [5, 8, 10, 15] }, filmCost = (sec, res) => FILM.secs.includes(+sec) && Object.hasOwn(FILM.rate, res) ? Math.ceil(sec * FILM.rate[res] * 100) / 100 : 0;
-function filmGate(set, use, cost) { const max = Object.assign({}, LIMITS, set.limits).film, used = use.film || 0; return used + cost > max + 1e-6 ? { ok: false, left: Math.max(0, max - used), why: `Your video budget is US$${max} a month and US$${used.toFixed(2)} is used. You can raise it in Usage and limits.` } : { ok: true, left: max - used }; }
+/* optional Google voices and music (prices from Google's page, December 2026; the voice price doubles on 1 January 2027) */
+const VOICES = { Achird: ['m', 'friendly'], Puck: ['m', 'upbeat'], Sadachbia: ['m', 'lively'], Iapetus: ['m', 'clear'], Zubenelgenubi: ['m', 'casual'], Fenrir: ['m', 'excitable'], Umbriel: ['m', 'easy-going'], Charon: ['m', 'informative'], Orus: ['m', 'firm'], Algenib: ['m', 'gravelly'], Enceladus: ['m', 'breathy'], Algieba: ['m', 'smooth'], Leda: ['f', 'youthful'], Laomedeia: ['f', 'upbeat'], Zephyr: ['f', 'bright'], Aoede: ['f', 'breezy'], Sulafat: ['f', 'warm'], Despina: ['f', 'smooth'], Kore: ['f', 'firm'], Vindemiatrix: ['f', 'gentle'], Achernar: ['f', 'soft'], Erinome: ['f', 'clear'], Gacrux: ['f', 'mature'] };
+const CASTING = { '': 'Aoede', jun: 'Achird', q1: 'Achird', aiman: 'Puck', q2: 'Puck', hao: 'Sadachbia', daniel: 'Iapetus', ethan: 'Zubenelgenubi', mei: 'Leda', q3: 'Leda', kavi: 'Laomedeia', salmah: 'Sulafat', grace: 'Despina', agnes: 'Vindemiatrix', gabriel: 'Charon', din: 'Umbriel', blank: 'Algenib', smudge: 'Fenrir' };
+function voiceOf(id, d) { const v = d && d.voice || {}; if (Object.hasOwn(VOICES, v.google || '')) return v.google; if (Object.hasOwn(CASTING, id || '')) return CASTING[id || '']; const L = Object.keys(VOICES).filter(k => VOICES[k][0] === (v.g === 'f' ? 'f' : 'm')); return L[parseInt(K.hash(id), 36) % L.length] || L[0]; }
+const MOOD = { happy: 'cheerful', sad: 'sad and quiet', worried: 'worried', angry: 'firm and upset', surprised: 'surprised', laugh: 'amused', think: 'thoughtful', neutral: 'natural' };
+const speechStyle = (l, d, expr, lang) => `${d ? (d.age ? 'about ' + d.age + ' years old, ' : '') + String(d.person || '').split('.')[0].toLowerCase() + ', ' : 'a warm storyteller, '}${l.kind === 'thought' ? 'thinking quietly to themselves' : MOOD[expr] || 'natural'}. ${lang === 'zh' ? 'Standard Mandarin (Putonghua)' : 'Clear English'}, a little slower than normal, for pupils learning the language`.slice(0, 300);
+const SPEECH = { model: 'gemini-3.8-flash-tts', rate: () => Date.now() < Date.UTC(2027, 0, 1) - 288e5 ? .000225 : .00045 }, MUSIC = { model: 'lyria-3-clip-preview', price: .04, sec: 30 }, speechSec = (t, lang) => (lang === 'zh' ? K.zhSec(t) : K.enSec(t)) * 1.3, speechCost = (t, lang) => Math.ceil((speechSec(t, lang) * SPEECH.rate() + t.length * 1e-6 + 1e-4) * 1e5) / 1e5;
+const tunePrompt = w => `Instrumental only, no vocals, no speech. Gentle background music for a school story, to loop under dialogue. Even volume, no big ending. Mood and instruments: ${w}`;
+/* Google's answer -> the sound inside it */
+function soundIn(r) { const c = (r.steps || []).filter(s => s.type === 'model_output').flatMap(s => s.content || []).filter(x => x.type === 'audio' && x.data).pop(); if (!c) throw new Error('Google sent no sound for this text. Change the words and try again.'); return Uint8Array.from(atob(c.data), x => x.charCodeAt(0)); }
+const filmGate = (set, use, cost) => moneyGate(set, use, cost, true);
 const SAY = { not_granted: 'Claude is not allowed on this page yet. Press the button again and choose Allow.', rate_limited: 'The AI is busy or you have reached its limit. Your work is saved. Try again in a few minutes.', invalid_json: 'The AI’s answer came back incomplete. Nothing was changed. Try again.', aborted: 'Stopped. Nothing was changed.' };
 
 /* May this request run? Pure, so tests can check it. */
-function gate(set, use, project, n, on) {
+function gate(set, use, project, n, on, cost) {
   const L = Object.assign({}, LIMITS, set.limits), d = on || today(), day = (use.days || {})[d] || 0, pr = (use.projects || {})[project] || 0; n = n || 1;
   if (set.stopAI) return { ok: false, why: 'All AI requests are stopped in Usage and limits.' };
   if (day + n > L.day) return { ok: false, why: `Today’s limit is ${L.day} requests and ${day} are used.` };
   if ((use.calls || 0) + n > L.month) return { ok: false, why: `This month’s limit is ${L.month} requests and ${use.calls || 0} are used.` };
   if (project && pr + n > L.project) return { ok: false, why: `This project’s limit is ${L.project} requests this month and ${pr} are used.` };
+  const m = moneyGate(set, use, cost || 0); if (!m.ok) return m;
   return { ok: true, warn: (use.calls || 0) + n >= L.month * L.warn / 100 || day + n >= L.day * L.warn / 100 };
 }
 function count(use, project, task, inn, out, on) { const d = on || today(); use.calls = (use.calls || 0) + 1; use.tokens = (use.tokens || 0) + Math.round((inn + out) / 3.2); (use.days = use.days || {})[d] = (use.days[d] || 0) + 1; if (project) (use.projects = use.projects || {})[project] = (use.projects[project] || 0) + 1; (use.tasks = use.tasks || {})[task] = (use.tasks[task] || 0) + 1; return use; }
@@ -28,8 +45,8 @@ class AI {
     x = x || {}; const s = this.o.settings(), u = this.o.usage(), k = gate(s, u, x.project);
     if (!k.ok) throw new Error(k.why); if (!await this.ready()) throw new Error('No AI is connected here. Everything else still works.');
     if (this.busy) throw new Error('The AI is still working on the last request.'); this.busy = true; this.ctl = new AbortController(); let out = '';
-    const opt = { task, project: x.project, system: x.system, fmt: x.fmt, signal: this.ctl.signal, modelTier: x.tier || 'default', cache: false }; if (x.images && x.images.length) opt.images = x.images; if (x.onText) opt.onText = e => { out = e.text; x.onText(e.text); };
-    if (x.system && !this.sample.remote) { prompt = x.system + '\n\n' + prompt; delete opt.system; } if (!this.sample.remote) { delete opt.task; delete opt.project; delete opt.fmt; } try { let r; if (x.json) { r = await this.sample.json(prompt, opt); out = JSON.stringify(r); } else { r = (await this.sample(prompt, opt)).text; out = r; } return r; }
+    const opt = { task, project: x.project, system: x.system, fmt: x.fmt, best: x.best, signal: this.ctl.signal, modelTier: x.tier || 'default', cache: false }; if (x.images && x.images.length) opt.images = x.images; if (x.onText) opt.onText = e => { out = e.text; x.onText(e.text); };
+    if (x.system && !this.sample.remote) { prompt = x.system + '\n\n' + prompt; delete opt.system; } if (!this.sample.remote) { delete opt.task; delete opt.project; delete opt.fmt; delete opt.best; } try { let r; if (x.json) { r = await this.sample.json(prompt, opt); out = JSON.stringify(r); } else { r = (await this.sample(prompt, opt)).text; out = r; } return r; }
     catch (e) { const c = e && (e.name === 'AbortError' ? 'aborted' : e.code); throw Object.assign(new Error(SAY[c] || (e && e.message) || 'The AI could not answer.'), { code: c }); }
     finally { this.busy = false; if (this.sample.remote) { this.sample.usage && this.o.saveUsage(this.sample.usage); } else { count(u, x.project, task, prompt.length, out.length); this.o.saveUsage(u); } }
   }
@@ -128,5 +145,5 @@ function cleanScript(s, form, chars) {
     words: cleanWords(s.words), grammar: cleanGram(s.grammar), questions: cleanQs(s.questions, form) };
 }
 const storyText = G => { const st = G.one('story'); return (st ? 'Title: ' + st.d.title + '\n' + st.d.synopsis + '\n' : '') + G.all('scene').map((s, i) => `Scene ${i + 1}: ${s.d.title} (${s.d.bg})\n` + K.lineIds(G, s.id).map((l, k) => `${i + 1}.${k + 1} ${l.d.who || 'Narrator'}${l.d.kind === 'thought' ? ' (thinking)' : ''}: ${l.d.en}`).join('\n')).join('\n'); };
-BQ.ai = { FILM, filmCost, filmGate, AI, P, gate, count, LIMITS, today, cleanScript, cleanProse, cleanWords, cleanGram, cleanQs, storyText, str };
+BQ.ai = { PRO, textRate, textCost, textGuess, spent, moneyGate, VOICES, voiceOf, speechStyle, speechCost, SPEECH, MUSIC, tunePrompt, soundIn, FILM, filmCost, filmGate, AI, P, gate, count, LIMITS, today, cleanScript, cleanProse, cleanWords, cleanGram, cleanQs, storyText, str };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

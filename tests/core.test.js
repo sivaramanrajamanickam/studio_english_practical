@@ -3,7 +3,7 @@ const test = require('node:test'), A = require('node:assert/strict');
 ['curriculum', 'scheme', 'core', 'art', 'world', 'samples'].forEach(f => { try { require('../js/' + f + '.js'); } catch (e) { if (!/scheme/.test(f)) throw e; } });
 const { core: K, CUR, CAST, SAMPLES } = globalThis.BQ;
 const chars = () => Object.fromEntries(K.clone(CAST).map(c => [c.id, c]));
-const make = f => { const ch = chars(), G = new K.Graph({}, id => ch[id]); K.fromScript(G, SAMPLES[f], { by: 'studio' }); G.put({ type: 'plan', d: { steps: K.PLAN } }); K.complete(G); return { G, ch }; };
+const make = f => { const ch = chars(), G = new K.Graph({}, id => ch[id]); K.fromScript(G, SAMPLES[f], { by: 'studio' }); G.put({ type: 'plan', d: { steps: K.PLAN } }); K.complete(G); K.complete(G, ['clip']); return { G, ch }; };
 const types = l => [...new Set(l.map(x => x.type))].sort();
 
 test('a new sample has every asset and nothing is outdated', () => { for (const f of [1, 2, '2b', 3, 4, 5]) { const { G } = make(f), n = G.all('line').length; A.equal(G.all('tr').length, n); A.equal(G.all('ven').length, n); A.equal(G.all('sub').length, n); A.equal(G.all('panel').length, G.all('scene').length); A.deepEqual(K.impact(G), [], 'form ' + f); } });
@@ -56,4 +56,13 @@ test('a story book is stored with its scene, reaches the class copy, and does no
   const { G, ch } = make(2), p = K.pack(G, { form: 2 }, ch); A.ok(p.scenes.every(s => s.prose.length === 3 && s.prose.every(x => x.en.length > 100 && x.zh.length > 40))); const s = G.all('scene')[0]; G.edit(s.id, { prose: [{ en: 'New page.', zh: '新的一页。' }] }); K.sync(G); A.deepEqual(K.impact(G), []);
 });
 test('faces follow the words, and a set face wins', () => { A.equal(K.feel({ en: 'I am so sorry.', kind: 'speech' }, 'happy').expr, 'sad'); A.equal(K.feel({ en: 'I am so sorry.', expr: 'laugh', kind: 'speech' }, 'happy').expr, 'laugh'); });
-test('a paid clip is priced before it is made and stops at the budget', () => { require('../js/ai.js'); const I = BQ.ai; A.equal(I.filmCost(10, '720p'), .7); A.equal(I.filmCost(10, '4k'), 0); A.equal(I.filmCost(60, '720p'), 0); A.ok(I.filmGate({}, {}, .7).ok); A.ok(!I.filmGate({}, { film: 4.5 }, .7).ok); A.ok(!I.filmGate({ limits: { film: 0 } }, {}, .1).ok); });
+test('a paid clip is priced before it is made and stops at the budget', () => { require('../js/ai.js'); const I = BQ.ai; A.equal(I.filmCost(10, '720p'), .7); A.equal(I.filmCost(10, '4k'), 0); A.equal(I.filmCost(60, '720p'), 0); A.ok(I.filmGate({}, {}, .7).ok); A.ok(!I.filmGate({}, { film: 5.5 }, .7).ok); A.ok(!I.filmGate({ limits: { media: 0 } }, {}, .1).ok); A.ok(I.gate({}, { text: 22 }, '', 1, 'd', .1).ok); A.match(I.gate({}, { text: 22, film: .7 }, '', 1, 'd', .1).why, /RM100/); A.ok(!I.filmGate({}, { text: 22.5 }, .7).ok); A.ok(!I.gate({ limits: { rm: 0 } }, {}, '', 1).ok); });
+
+test('a Google voice is kept, reaches the class copy, and waits for the teacher when its line changes', () => {
+  const { G, ch } = make(2), I = BQ.ai, v = G.all('ven')[1], s = G.all('scene')[0]; G.edit(v.id, { src: 'google', clip: 'v_1', sec: 2.5 }); G.edit(s.id, { prose: [Object.assign({}, s.d.prose[0], { cen: 'v_2' })] }); G.edit(G.all('mus')[0].id, { track: 'g_1' }); K.sync(G); const p = K.pack(G, { form: 2 }, ch); A.equal(p.scenes[0].lines[1].cen, 'v_1'); A.deepEqual(K.clipIds(p, 2), []); A.deepEqual(K.clipIds(p, 3).sort(), ['g_1', 'v_1', 'v_2']); A.deepEqual(K.clipIds(p, 5).sort(), ['g_1', 'v_1']);
+  G.edit(v.d.line, { en: 'Look! It has gone!' }); K.sync(G); A.equal(G.get(v.id).d.clip, 'v_1'); A.equal(K.impact(G).find(x => x.id === v.id).kind, 'hand'); for (const c of CAST) { const n = I.voiceOf(c.id.slice(3), c.d); A.equal(I.VOICES[n][0], c.d.voice.g, c.id); } A.ok(I.VOICES[I.voiceOf('new1', { voice: { g: 'f' } })][0] === 'f'); A.ok(I.speechCost('Hello there.', 'en') < .01); });
+
+test('the animation video is made only when the teacher asks', () => {
+  const ch = chars(), G = new K.Graph({}, id => ch[id]); K.fromScript(G, SAMPLES[2], { by: 'ai' }); G.put({ type: 'plan', d: { steps: K.PLAN } }); K.complete(G); K.sync(G); K.complete(G); A.equal(G.all('clip').length, 0); A.equal(K.pack(G, { form: 2 }, ch).film, false); A.ok(!K.nextSteps(G, { form: 2 }).some(s => s.id === 'media')); A.deepEqual(K.quality(G, { form: 2, ok: true }, []).filter(x => x.lvl === 'fail'), []);
+  K.complete(G, ['clip']); A.equal(G.all('clip').length, 6); A.equal(K.pack(G, { form: 2 }, ch).film, true);
+});
