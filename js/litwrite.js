@@ -36,7 +36,7 @@ function prompt(b, n, wish, part) {
 Book: ${b.title} ${b.titleZh}, ${b.author}, ${b.year}. ${b.about[0]} The narrator is ${b.cast[b.narrator].name}, who says “I”.
 Rules:
 ${RULE_IDS.map(I.rule).filter(Boolean).map(t => '- ' + t).join('\n')}
-- Exactly 8 scenes. "zh" is natural written Mandarin in Simplified characters, with the full meaning. Use exactly the Mandarin names below. English uses British spelling.
+- Exactly 8 scenes. "zh" is natural written Mandarin in Simplified characters, with the full meaning. Take the Mandarin names from the lists below and invent no others. English uses British spelling.
 - "who" and every cast "id" come from the list of people. Everybody who speaks in a scene is in its cast. One person has several ids for different clothes: use only one of them in a scene, the one that fits.
 - Two or three people in a scene, at x 420 and 1180, or at 400, 800 and 1220. "flip" true makes a person on the right look left.
 - "bg" comes from the list of places, and what the text says about the place fits its picture. Take the place that each event below names${spots(b, n) > 3 ? ', and use at least 4 places in the chapter' : ''}.
