@@ -29,13 +29,14 @@ const ARM = {
   block: { a: [[-70, -402, 24, -456], [92, -412, 44, -494]], h: ['fist', 'fist'], l: [[-60, -168, -92, -18], [58, -176, 70, -18]], front: 1, lean: -3 },
   kick: { a: [[-116, -430, -92, -512], [92, -420, 62, -492]], h: ['fist', 'fist'], l: [[-24, -160, -38, -18], [106, -346, 236, -402]], lean: -15 },
   power: { a: [[-112, -404, -142, -326], [112, -404, 142, -326]], h: ['fist', 'fist'], l: [[-62, -168, -88, -18], [62, -168, 88, -18]] },
-  fall: { a: [[-122, -498, -156, -574], [122, -498, 156, -574]], h: ['open', 'open'], l: [[-74, -186, -40, -58], [66, -196, 122, -78]], lean: -13 }
+  fall: { a: [[-122, -498, -156, -574], [122, -498, 156, -574]], h: ['open', 'open'], l: [[-74, -186, -40, -58], [66, -196, 122, -78]], lean: -13 },
+  kneel: { a: [[-88, -384, 20, -352], [78, -384, 40, -352]], h: ['rest', 'fist'], l: [[-34, -22, -128, -16], [70, -150, 72, -18]], front: 1, lean: 7, drop: 126 } // only in books
 };
 const LEGS = [[-30, -162, -38, -18], [30, -162, 42, -18]];
 const FITS = { pinafore: ['#ffffff', '#17a2ab'], shirt: ['#ffffff', '#4f5f36'], kurung: ['#ffffff', '#17a2ab'], prefect: ['#8cc3ee', '#263a6b'], worker: ['#4f83a8', '#3b4657'], nun: ['#dfe6ee', '#dfe6ee'], priest: ['#2b2936', '#2b2936'], agent: ['#232c4f', '#1b2242'], villain: ['#33244f', '#231a3a'], ninja: ['#34384a', '#262a3a'], knight: ['#2c3a72', '#2b3152'], king: ['#4a1c3a', '#33142c'] };
 
 /* Period clothes, hair and hats that one book brings with it (js/litart.js). Each entry gets the drawing tools of draw(). */
-const WEAR = {}, HAIRX = {}, HATS = {};
+const WEAR = {}, HAIRX = {}, HATS = {}, HELD = {};
 /* power-up effects that belong to a theme */
 const AURA = {
   ninja: c => `<g class="aura" fill="none" stroke-linecap="round"><path d="M-150 -40C-230 -190 -120 -330 -150 -460C-160 -540 -90 -600 -30 -660M150 -40C230 -190 120 -330 150 -460C160 -540 90 -600 30 -660" stroke="${c}" stroke-width="26" opacity=".35"/><path d="M-120 -20C-190 -170 -90 -320 -120 -440M120 -20C190 -170 90 -320 120 -440M-190 -120q-40 -60 -10 -130M190 -120q40 -60 10 -130" stroke="#fff" stroke-width="10" opacity=".8"/><ellipse cy="-6" rx="190" ry="30" stroke="${c}" stroke-width="12" opacity=".6"/></g>`,
@@ -64,14 +65,14 @@ function draw(L, o, th) {
 
   let s = `<ellipse cx="0" cy="2" rx="${po.l ? 112 : 84}" ry="12" fill="#120c22" opacity=".25"/>`, u = '';
   if (o.pose === 'power') s = (AURA[th.aura || th.kit] || FX.aura)(th.auraColor || ac) + s;
-  const legs = (po.l || LEGS).map((q, i) => [[(i ? 22 : -22), -302], [q[0], q[1]], [q[2], q[3]]]);
+  const legs = (po.l || LEGS).map((q, i) => [[(i ? 22 : -22), -302 + (po.drop || 0)], [q[0], q[1]], [q[2], q[3]]]);
   if (robe) legs.forEach((q, i) => { if (!po.l || !/kick|fall|punch/.test(o.pose)) { q[1][0] = i ? 24 : -24; q[2][0] = i ? 26 : -26; } });
   const bare = skirt || robe, sock = fit === 'pinafore';
   // trouser legs or socks, then shoes
   legs.forEach((q, i) => { const sd = i ? 1 : -1; s += bare ? limb(q, [17, 14, 10], sock ? sk : fit === 'smart' ? sk : bot) + (sock ? limb([at(q, .62), at(q, .8), q[2]], [13, 12.5, 11], m('#ffffff')) : '') : limb(q, suit || nin ? [27, 19, 15] : [28, 22, 18], bot); s += shoe(q[2], q[1], sd);
     if (suit) { s += limb([at(q, .66), at(q, .83), q[2]], [20, 18, 15], armour ? metal : boot) + `<g transform="translate(${q[1][0]} ${q[1][1]})">${p('M-15 -16L0 -23L15 -16L11 12L0 20L-11 12Z', armour ? trim : ac)}</g>`; }
     if (nin) { const a = at(q, .7), e = at(q, .95); s += limb([a, at(q, .82), e], [18, 16.5, 15], m('#efe6d2')) + line([.74, .8, .86, .92].map(k => { const c = at(q, k); return `M${c[0] - 14} ${c[1] - 3}l28 7`; }).join(''), W * .5); } });
-  if (!bare) s += p(`M${-hw - 3} -318H${hw + 3}L${hw + 5} -286Q24 -272 0 -262Q-24 -272 ${-hw - 5} -286Z`, bot, 0) + line('M0 -296V-262', W * .6);
+  if (!bare) s += p(`M${-hw - 3} -318H${hw + 3}L${hw + 5} -286Q24 -272 0 -262Q-24 -272 ${-hw - 5} -286Z`, bot, 0, 0, po.drop ? `transform="translate(0 ${po.drop})"` : '') + (po.drop ? '' : line('M0 -296V-262', W * .6));
   if (skirt) { const hem = Math.max(58, ...legs.map(q => Math.min(120, Math.abs(q[1][0]) + 26))); s += p(`M${-ww - 2} -334H${ww + 2}Q${hem * .8} -260 ${hem} -152Q0 -138 ${-hem} -152Q${-hem * .8} -260 ${-ww - 2} -334Z`, bot) + dark(`M${ww * .4} -332H${ww}Q${hem * .8} -260 ${hem} -153Q${hem * .7} -147 ${hem * .45} -146Z`, bot) + line(`M${-ww * .5} -322L${-hem * .5} -150M0 -322V-146M${ww * .5} -322L${hem * .5} -150`, W * .55); }
 
   /* upper body: tilts from the hips */
@@ -80,6 +81,7 @@ function draw(L, o, th) {
   if (fit === 'villain') u += p('M-60 -476C-150 -380 -128 -230 -172 -60L-134 -92L-112 -36L-74 -78L-40 -30L0 -72L40 -30L74 -78L112 -36L134 -92L172 -60C128 -230 150 -380 60 -476Z', cloak) + dark('M-40 -460C-90 -330 -84 -200 -74 -78L-40 -30L0 -72L40 -30L74 -78C84 -200 90 -330 40 -460Z', cloak) + p('M-34 -470L-92 -548L-66 -436ZM34 -470L92 -548L66 -436Z', cloak2);
   if (nin) u += p(wind ? 'M-8 -478C-70 -500 -120 -470 -196 -492C-178 -470 -186 -452 -212 -440C-150 -430 -90 -424 -20 -456Z' : 'M-14 -478C-54 -466 -70 -420 -78 -384L-94 -392L-84 -346L-62 -372C-54 -410 -40 -440 -8 -456Z', ac);
   if (caped) u += p(wind ? 'M-40 -474C-120 -430 -160 -300 -250 -190C-190 -196 -160 -180 -120 -150C-70 -190 -20 -260 30 -470Z' : 'M-50 -474C-96 -380 -92 -220 -118 -64Q-60 -40 0 -52Q60 -40 118 -64C92 -220 96 -380 50 -474Z', fit === 'king' ? m('#a3182f') : ac) + dark(wind ? 'M-20 -470C-60 -360 -100 -250 -120 -150C-70 -190 -20 -260 30 -470Z' : 'M-30 -460C-60 -330 -50 -180 -56 -46Q0 -50 56 -46C50 -180 60 -330 30 -460Z', fit === 'king' ? m('#a3182f') : ac);
+  if (WR && WR.back) u += WR.back({ p, line, dark, dot, m, W, INK, bw, ww, hw, ac, top, bot, L, shade, wind, drop: po.drop || 0 });
   if (hs === 'pony' || hs === 'braid' || hs === 'long' || hs === 'wavy' || hs === 'bob') u += `<g transform="translate(0 -556)">${hairBack()}</g>`;
   const arms = po.a.map((q, i) => [[(i ? 1 : -1) * (bw - 6), -456], [q[0], q[1]], [q[2], q[3]]]);
   const arm = i => { const q = arms[i], n = i ? 1 : -1, w = fem ? [13, 11, 8.5] : bk === 'young' ? [15, 12, 9.5] : [18, 14, 11], h = hand((po.h || [])[i], q[2], q[1], n); let r = '';
@@ -90,7 +92,8 @@ function draw(L, o, th) {
     if (suit) return h + limb(q, w.map(v => v + 2), top) + limb([at(q, .62), at(q, .78), at(q, .97)], [w[1] + 5, w[1] + 4, w[2] + 5], fit === 'agent' ? ac : cloak2) + `<g transform="translate(${q[0][0]} ${q[0][1]})">${p(`M${-n * 22} -18Q${n * 6} -30 ${n * 28} -8L${n * 26} 14Q${n * 4} 4 ${-n * 14} 12Z`, fit === 'agent' ? plate : cloak2)}</g>`;
     r = limb(q, w, sk) + h; if (ac && (fit === 'shirt' || fit === 'sport') && i) r += limb([at(q, .88), at(q, .92), at(q, .96)], [w[2] + 2, w[2] + 2, w[2] + 2], ac);
     return r + limb([q[0], at(q, .2), at(q, fit === 'worker' ? .42 : .38)], [w[0] + 5, w[0] + 6, w[0] + 6], top); };
-  if (!po.front) u += arm(0) + arm(1);
+  const held = () => HELD[L.held] ? HELD[L.held]({ p, line, dark, dot, m, W, INK, ac, hand: arms[1][2], pose: ARM[o.pose] ? o.pose : 'idle' }) : '';
+  if (!po.front) u += held() + arm(0) + arm(1);
   u += p(`M-15 -512V-476L0 -462L15 -476V-512Z`, sk) + dark('M-15 -506Q4 -486 15 -506V-478Q4 -470 -4 -478Z', sk);
   if (fit === 'priest' && !fem) u += p('M-17 -488H17V-474H-17Z', '#ffffff');
   const torso = `M-17 -484Q${-bw * .7} -476 ${-bw} -460L${-bw + 7} -402Q${-ww - 1} -362 ${-ww} -330L${-hw} -298H${hw}L${ww} -330Q${ww + 1} -362 ${bw - 7} -402L${bw} -460Q${bw * .7} -476 17 -484Q0 -466 -17 -484Z`, shd = `M${bw * .42} -478L${bw} -460L${bw - 7} -402Q${ww + 1} -362 ${ww} -330L${hw} -299H${hw * .3}Q${ww * .8} -370 ${bw * .42} -478Z`;
@@ -107,8 +110,8 @@ function draw(L, o, th) {
     if (armour) u += p(`M${-bw + 6} -466L-20 -480L0 -466L20 -480L${bw - 6} -466Q${bw} -410 ${ww + 2} -366L0 -340L${-ww - 2} -366Q${-bw} -410 ${-bw + 6} -466Z`, metal) + dark(`M14 -474L20 -480L${bw - 6} -466Q${bw} -410 ${ww + 2} -366L0 -340Q30 -400 14 -474Z`, metal) + line(`M0 -466V-342M${-bw + 14} -424Q-20 -396 0 -412Q20 -396 ${bw - 14} -424`, W * .8, trim) + p('M0 -444L13 -426L0 -406L-13 -426Z', ac) + p(`M${-ww - 4} -352L0 -326L${ww + 4} -352L${hw + 6} -300L${hw - 2} -244L10 -276H-10L${-hw + 2} -244L${-hw - 6} -300Z`, metal) + p('M-15 -316H15L20 -206L0 -186L-20 -206Z', fit === 'king' ? m('#a3182f') : ac) + line(`M${-hw - 4} -304L0 -300L${hw + 4} -304`, W * .8, trim) + p('M-30 -486Q0 -470 30 -486L32 -466Q0 -448 -32 -466Z', metal);
     if (fit === 'agent') u += p(`M${-bw + 8} -462L-20 -478L0 -452L20 -478L${bw - 8} -462L${bw - 16} -414L22 -392H-22L${-bw + 16} -414Z`, plate) + p('M-22 -392H22L14 -346L0 -334L-14 -346Z', plate) + line(`M${-bw + 14} -404L-20 -384M${bw - 14} -404L20 -384M-36 -366L-14 -352M36 -366L14 -352`, 5, ac) + dot(0, -424, 17, th.tone ? '#fff' : '#ffd84d') + `<text x="0" y="-416" font-size="23" font-weight="900" text-anchor="middle" fill="${INK}" font-family="Lexend, 'Trebuchet MS', sans-serif">Q</text>` + p(`M${-ww - 3} -336H${ww + 3}L${hw + 2} -312H${-hw - 2}Z`, ac) + p('M-36 -334h16v20h-16zM20 -334h16v20h-16z', m('#141a35')) + p('M-30 -490Q0 -506 30 -490L36 -462Q0 -440 -36 -462Z', ac) + line('M-26 -474Q0 -458 28 -476', W * .55);
     if (fit === 'villain') u += p(`M${-bw + 6} -460L0 -404L${bw - 6} -460L${ww} -372L0 -340L${-ww} -372Z`, cloak2) + line('M0 -404V-342M-30 -400L-14 -380M30 -400L14 -380', W * .6) + dot(0, -458, 14, ac) + p(`M${-ww - 3} -336H${ww + 3}L${hw + 2} -314H${-hw - 2}Z`, m('#150f24')) + p('M-10 -340H10L0 -308Z', ac); }
-  if (WR) u += WR.body({ p, line, dark, dot, m, W, INK, bw, ww, hw, ac, top, bot, L, shade, wind });
-  if (po.front) u += arm(0) + arm(1);
+  if (WR) u += WR.body({ p, line, dark, dot, m, W, INK, bw, ww, hw, ac, top, bot, L, shade, wind, drop: po.drop || 0 });
+  if (po.front) u += held() + arm(0) + arm(1);
 
   /* head, drawn around (0,0) = middle of the face */
   function hairBack() { return { bob: p('M-52 -20C-68 20 -64 44 -52 62Q0 74 52 62C64 44 68 20 52 -20Z', hd), long: p('M-54 -20C-76 40 -70 100 -58 150L-40 132L-22 156L0 134L24 156L40 132L58 150C70 100 76 40 54 -20Z', hd), wavy: p('M-54 -20C-82 20 -62 50 -78 84C-66 118 -40 100 -30 112Q0 92 30 112C40 100 66 118 78 84C62 50 82 20 54 -20Z', hd), pony: p('M20 -50C80 -82 116 -40 104 10C100 50 112 74 92 112C90 84 72 76 74 44C78 6 66 -14 34 -22Z', hc) + line('M60 -46Q92 -20 84 40', W * .6, hh), braid: p('M30 20C62 34 66 60 60 84C72 104 66 126 56 146C46 126 40 108 46 84C38 62 28 50 24 40Z', hc) + line('M40 48q14 8 24 -4M44 78q10 6 20 -4M42 104q12 8 24 -2M48 128q8 4 14 -2', W * .6, hh) + dot(56, 146, 8, ac) }[hs] || ''; }
@@ -134,6 +137,7 @@ function draw(L, o, th) {
   if (ang) H += line('M-6 -7l2 8M4 -7l-1 8', 1.8, sks); if (x === 'worried' || x === 'sad' || x === 'surprised') H += p('M43 -28q10 14 1 19q-10 -4 -1 -19z', '#bfe9fb', INK, 2);
   if (L.glasses && hs !== 'hood') H += `<g fill="#cfefff" fill-opacity=".22" stroke="${th.tone ? INK : mix(INK, '#3b4a8c', .3)}" stroke-width="${W}"><rect x="${-36 + dx}" y="-4" width="32" height="26" rx="${fem ? 12 : 7}"/><rect x="${4 + dx}" y="-4" width="32" height="26" rx="${fem ? 12 : 7}"/><path d="M${-4 + dx} 6q4 -3 8 0M${-36 + dx} 4L-46 1M${36 + dx} 4L46 1" fill="none"/></g><path d="M${-30 + dx} 14l9 -12M${11 + dx} 14l9 -12" stroke="#fff" stroke-width="3" opacity=".7"/>`;
   if (L.moustache) H += p(`M-18 ${my - 5}Q2 ${my - 14} 22 ${my - 6}Q12 ${my + 1} 2 ${my - 4}Q-8 ${my + 1} -18 ${my - 5}Z`, hc, INK, W * .6);
+  if (L.beard) H += p('M-47 8Q-42 36 -20 52Q1 57 24 52Q42 36 47 8Q54 50 32 74Q1 98 -30 74Q-54 50 -47 8Z', hc) + line('M-16 64l4 14M4 66v18M22 62l-3 14', W * .5);
   H += FB;
   const HAIRS = { // [behind the face, over the forehead, shine]
     spiky: ['M-46 18Q-58 16 -66 24Q-62 10 -56 0Q-72 -2 -86 6Q-76 -14 -58 -24Q-78 -32 -98 -26Q-82 -48 -54 -52Q-66 -70 -84 -76Q-54 -84 -30 -72Q-32 -92 -44 -108Q-14 -102 2 -80Q12 -100 8 -122Q34 -104 34 -76Q52 -84 62 -102Q72 -76 58 -54Q78 -54 92 -64Q86 -36 62 -26Q76 -16 90 -14Q74 0 56 0Q58 12 66 20Q54 20 46 18Z', 'M-50 6L-52 -30Q-44 -70 0 -72Q46 -70 52 -30L50 6L42 -18L34 -2L24 -30L14 -4L0 -32L-10 0L-22 -28L-32 -2L-40 -18Z', 'M-46 -44Q-34 -58 -18 -60M4 -62Q18 -62 28 -54M40 -46l10 -8'],
@@ -161,8 +165,8 @@ function draw(L, o, th) {
   if (L.clip) H += p('M30 -44l16 -9l5 9l-16 9z', ac) + p('M34 -34l15 -8l4 8l-15 8z', ac);
   const lean = po.lean ? ` transform="rotate(${po.lean} 0 -305)"` : '', young = bk === 'young' ? 1.07 : 1;
   const rim = th.rim ? ` style="filter:drop-shadow(-3px -2px 0 ${ac0})"` : '', tone = th.tone ? `<defs><pattern id="bqt" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><circle cx="3.5" cy="3.5" r="2.1" fill="#17171c"/></pattern></defs>` : '';
-  const sz = +(K * SIZE).toFixed(3), t = (po.lean || 0) * Math.PI / 180, q = split(H), hd2 = v => `<g${lean}><g transform="translate(0 -556)${young > 1 ? ` translate(0 56) scale(${young}) translate(0 -56)` : ''}">${v}</g></g>`, bd = `${s}<g${lean}>${u}</g>`;
-  if (o.parts) { const w = (v, r) => `${tone}<g transform="scale(${sz})"${r ? rim : ''}>${v}</g>`; return { body: w(bd, 1), hb: w(hd2(q[0]), 1), ft: w(hd2(q[1])), hf: w(hd2(q[2])), nx: Math.sin(t) * 193 * sz, ny: (-305 - Math.cos(t) * 193) * sz, u: 7 * sz }; } // the neck, where the head turns
+  const sz = +(K * SIZE).toFixed(3), t = (po.lean || 0) * Math.PI / 180, q = split(H), hd2 = v => `<g${lean}><g transform="translate(0 ${-556 + (po.drop || 0)})${young > 1 ? ` translate(0 56) scale(${young}) translate(0 -56)` : ''}">${v}</g></g>`, bd = `${s}<g${lean}>${po.drop ? `<g transform="translate(0 ${po.drop})">${u}</g>` : u}</g>`;
+  if (o.parts) { const w = (v, r) => `${tone}<g transform="scale(${sz})"${r ? rim : ''}>${v}</g>`; return { body: w(bd, 1), hb: w(hd2(q[0]), 1), ft: w(hd2(q[1])), hf: w(hd2(q[2])), nx: Math.sin(t) * 193 * sz, ny: (-305 - Math.cos(t) * 193 + (po.drop || 0)) * sz, u: 7 * sz }; } // the neck, where the head turns
   return `<g class="who"${o.id ? ` data-c="${esc(o.id)}"` : ''}>${tone}<g transform="scale(${sz})"${rim}><g class="body">${bd}</g><g class="head">${hd2(`<g class="rig" data-p="58" data-u="7"><g class="hb">${q[0]}</g><g class="ft">${q[1]}</g><g class="hf">${q[2]}</g></g>`)}</g></g></g>`;
 }
 /* each theme also colours the places behind the characters */
@@ -189,5 +193,5 @@ function drop(id) { if (!own.has(id)) return; own.delete(id); delete TH[id]; del
 /* the built-in themes as plain data, so a teacher can start from one */
 const START = { shounen: {}, ninja: { ink: '#1c1512', line: 4.4, shadow: '#4a1f2e', shade: .3, tint: '#c98a3c', tintAmount: .06, aura: 'ninja', hero: { outfit: 'ninja', top: '#34384a', legs: '#262a3a', head: 'band' }, place: { color: '#ff9a3c', amount: .1, fall: 'leaves', fallColor: '#5f9b46' } }, legend: { ink: '#1a1a33', line: 3.2, shadow: '#2a3a8c', shade: .28, aura: 'knight', hero: { outfit: 'knight', top: '#2c3a72', legs: '#2b3152', head: 'circlet', cape: true }, foe: { outfit: 'king', top: '#4a1c3a', legs: '#33142c', cape: true }, place: { color: '#2a3a9c', amount: .14, light: 'rays' } }, drama: { ink: '#5a3c4c', line: 2.8, eyes: 'soft', shadow: '#b0628f', shade: .2, tint: '#fff3ea', tintAmount: .1, aura: 'petals', place: { color: '#ffd3e2', amount: .2, fall: 'petals' } }, manga: { ink: '#0d0d10', fade: 1, dots: true, place: { color: '#ffffff', amount: .34, gray: true } }, neon: { ink: '#0b0a24', shadow: '#150f58', shade: .5, tint: '#3440a8', tintAmount: .16, glow: true, place: { color: '#140f5c', amount: .5, light: 'horizon', fallColor: '#ff4fd8' } }, brush: { ink: '#1a1210', line: 6.2, shadow: '#4a2a1c', shade: .3, tint: '#ecd9b4', tintAmount: .16, fade: .34, place: { color: '#e6cf9f', amount: .42, light: 'edges' } } };
 const specOf = id => TH[id] && TH[id].spec ? JSON.parse(JSON.stringify(TH[id].spec)) : clean(START[id] || {});
-BQ.anime = { WEAR, HAIRX, HATS, mix, CHOICE, clean, add, drop, specOf, own, TH, WASH, draw, BUILD: { young: 'Younger teen', teen: 'Teen', tall: 'Tall teen', grown: 'Adult' } };
+BQ.anime = { WEAR, HAIRX, HATS, HELD, mix, CHOICE, clean, add, drop, specOf, own, TH, WASH, draw, BUILD: { young: 'Younger teen', teen: 'Teen', tall: 'Tall teen', grown: 'Adult' } };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

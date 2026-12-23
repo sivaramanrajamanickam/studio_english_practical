@@ -82,7 +82,7 @@ All need the teacher's cookie unless marked. Changes must come from the same sit
 
 - A section of its own, open to every form. The automatic lessons never touch it, and making or playing a chapter calls no paid service.
 - One book is one file in `js/books`, registered with `BQ.lit.add`. `BQ.lit.chapter(book, n)` turns a chapter into the ordinary lesson copy, with `lit` added: theme, heroes, narrator, opening and closing. `js/player.js` reads `pk.lit`.
-- `js/litart.js` holds the worlds of the books: clothes, hair, hats, places, colours. They are hidden (non-enumerable), so ordinary lessons and the AI never pick them. Each book gets a look of its own time and place.
+- `js/litart.js` (London) and `js/litart-arthur.js` (King Arthur) hold the worlds of the books: clothes, hair, hats, places, colours. They are hidden (non-enumerable), so ordinary lessons and the AI never pick them. Each book gets a look of its own time and place.
 - Publishing saves `packs/lit-…` and `packages/lit-…` with `form: 0` and `lit`. `forClass` in `worker/index.js` opens those to every class, at the level that the class has unlocked.
 - Retell only works out of copyright, in our own words. For Chinese classics work from the Chinese original, because the famous English translations may still be protected.
 - `tests/lit.test.js` checks every chapter: both languages everywhere, speakers present in the scene, all pictures drawable.
