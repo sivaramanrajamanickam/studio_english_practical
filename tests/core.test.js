@@ -146,3 +146,12 @@ test('a short story book is made longer scene by scene, and only the count clear
   A.equal(V.applyLonger(G, l, { scenes: [{ id: 's0', prose: long }, { id: 's1', prose: long }, { id: 's2', prose: long }, { id: 's3', prose: long }, { id: 's4', prose: [{ en: 'word '.repeat(100), zh: '' }] }, { id: 's5', prose: [{ en: 'less', zh: '字' }] }] }), 1);
   A.ok(V.length(G, l).bad); V.applyLonger(G, l, { scenes: [{ id: 's4', prose: long }, { id: 's5', prose: long }] }); A.equal(V.length(G, l).bad, ''); A.equal(S[1].d.prose[0].en, 'my own'); A.match(BQ.ai.P.longer(V.thin(G, l), 1, 'hans', ch), /80 to 120 English words/);
 });
+
+test('the check reads names and not ids, and a note about ids is no fault', () => {
+  const V = BQ.review, I = BQ.ai, ch = Object.fromEntries(BQ.CAST.map(c => [c.id, c])), l = { id: 'x', form: 1, t: 'Articles', u: '', sp: [] };
+  A.deepEqual(['Agent Mei', 'Agent Aiman', 'q1', 'Mei', 'Aiman Hakim', 'Pak Din', 'Kavitha'].map(w => I.person(w, ch)), ['q3', 'q2', 'q1', 'mei', 'aiman', 'din', 'kavi']);
+  const G = new K.Graph({}, id => ch[id]); K.fromScript(G, { title: 'T', scenes: [{ title: 'A', cast: [{ id: 'q2', x: 420, pose: 'idle', expr: 'happy' }, { id: 'q3', x: 1180, pose: 'idle', expr: 'happy' }], prose: [], lines: [{ who: 'q2', en: 'Go!', zh: '走！' }, { who: 'q2', en: 'Wait!', zh: '等等！' }] }] }, { by: 'ai' }); K.complete(G);
+  const p = V.storyPrompt(G, l, [], ch, [], 'T'); A.ok(p.includes('"s0.l0","Agent Aiman"') && !/"q2"/.test(p));
+  const r = V.applyStory(G, { issues: [{ id: 's0.l0', msg: 'Use agent_aiman instead of q2' }, { id: 's0.l1', msg: '', who: 'Agent Mei' }], pictures: [{ scene: 's0', cast: [{ id: 'Agent Aiman', pose: 'walk', expr: 'worried' }] }] }, 1, [], ch);
+  A.deepEqual(r.left, []); A.equal(G.all('line')[1].d.who, 'q3'); A.equal(G.one('scene').d.cast[0].pose, 'walk'); A.ok(V.inner('Use official character IDs for agents: agent_aiman')); A.ok(!V.inner('Scene 4: The key was red before, and now it is blue.')); A.ok(!V.inner('I did not say that the team is idle.'));
+});

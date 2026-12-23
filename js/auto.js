@@ -70,13 +70,13 @@ const official = l => l.sp.filter(c => { const s = BQ.CUR[l.form].std.find(x => 
 const NOW = 3;
 const checked = (v, left) => ({ at: Date.now(), v: NOW, ok: !left.length, plot: (v.plot || []).map(s => [s.k, s.ok]), notes: left.slice(0, 8), std: v.std.map(s => [s.c, s.ok]) });
 /* Reads and corrects. What is still open goes back to Gemini once more, and only what is left after that reaches the teacher. */
-const learn = r => { const L = st.learn = st.learn || [], k = t => t.toLowerCase().replace(/[^a-z]/g, '').slice(0, 40); if (r && r.length > 24 && !/\d\.\d|\b(?:codes?|standards?|house rules?|DSKP|json|scene \d)\b/i.test(r) && !(st.forgot || []).includes(r) && !L.some(x => k(x) === k(r))) L.unshift(r); st.learn = L.slice(0, 10); };
+const learn = r => { const L = st.learn = st.learn || [], k = t => t.toLowerCase().replace(/[^a-z]/g, '').slice(0, 40); if (r && r.length > 24 && !V.inner(r) && !/\d\.\d|\b(?:codes?|standards?|house rules?|DSKP|json|scene \d)\b/i.test(r) && !(st.forgot || []).includes(r) && !L.some(x => k(x) === k(r))) L.unshift(r); st.learn = L.slice(0, 10); };
 /* An earlier title that shares its special word, such as two stories "in the Static" */
 const PLAIN = new Set('school story secret great first night morning lost missing mystery day time club quest agency case library church english under before after about their there where with from that this'.split(' ')), bits = t => String(t || '').toLowerCase().match(/[a-z]{4,}/g) || [];
 const clash = (t, id) => { const b = bits(t).filter(w => !PLAIN.has(w)); return D.projects.filter(p => p.cover && p.lesson !== id && bits(p.title).some(w => b.includes(w))).slice(0, 5).map(p => p.title).join('; '); };
 async function readStory(G, l, open, title) {
   let name = null; V.speakers(G); const near = clash(title, l.id);
-  const once = async op => { const o = await request('check', V.storyPrompt(G, l, official(l), D.chars, op, name ? name[0] : title, name ? '' : near), { json: true }), v = V.verdict(o, l, official(l)), a = V.applyStory(G, o, l.form, official(l)), t = I.str(o.title, 120), tz = I.str(o.titleZh, 120); if (t && tz && (V.same(title, l.t) || near) && !V.same(t, l.t)) name = [t, tz]; learn(v.rule); return { v, name, n: a.n, left: a.left, done: a.done }; };
+  const once = async op => { const o = await request('check', V.storyPrompt(G, l, official(l), D.chars, op, name ? name[0] : title, name ? '' : near), { json: true }), v = V.verdict(o, l, official(l)), a = V.applyStory(G, o, l.form, official(l), D.chars), t = I.str(o.title, 120), tz = I.str(o.titleZh, 120); if (t && tz && (V.same(title, l.t) || near) && !V.same(t, l.t)) name = [t, tz]; learn(v.rule); return { v, name, n: a.n, left: a.left, done: a.done }; };
   const short = V.rich(G, l); if (short.fix.length) open = [...(open || []), ...short.fix];
   if (G.all('q').filter(q => q.d.skill === 'Reading').length < 2) open = [...(open || []), 'Fewer than two Reading questions are left. Add Reading questions until there are two.'];
   const r = await once(open), more = [...r.v.notes, ...r.v.weak, ...r.left, ...V.rich(G, l).fix]; if (r.v.bad || !more.length) return r;
@@ -156,6 +156,9 @@ async function work() {
   live = true;
   try {
     await save({ run: ME, dev: DEV, on: true, why: 'Starting.' });
+    /* Notes and rules about ids from older checks are not faults. They go, at no cost. */
+    st.learn = (st.learn || []).filter(t => !V.inner(t));
+    for (const p of await app.store.list('projects')) if (p.review && (p.review.notes || []).some(V.inner)) { const notes = p.review.notes.filter(t => !V.inner(t)); await patch(p, { review: Object.assign({}, p.review, { notes, ok: !notes.length }) }); }
     for (;;) {
       let j; for (let i = 0; !j; i++) try { j = await next(); if (!j) break; } catch (e) { if (i > 30) throw e; await rest(6e4, 'The studio did not answer. Trying again soon.'); } if (!j && (st.only || []).length) throw halt('Finished: the chosen lessons are ready to read.'); if (!j) throw halt('Finished: every lesson in the plan has a story and slides.'); const e = { id: j.l.id, form: j.l.form, w: j.l.w, t: j.l.t, at: 0, notes: [] };
       const from = st.used; const note = (r, what) => { if (r.fixed) e.notes.push(`${what}: ${r.fixed} corrected`); e.notes.push(...r.left); if (r.stop) throw r.stop; };
