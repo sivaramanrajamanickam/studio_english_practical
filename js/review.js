@@ -15,14 +15,14 @@ function tidyCast(cast, speakers) {
 }
 const num = (s, k) => +(new RegExp(`\\b${k}="(-?[\\d.]+)"`).exec(s) || [])[1];
 /* Draws a panel and measures it: what is wrong with its bubbles? */
-function panelFaults(art, f, chars, size) {
-  const s = A.panel(art, f, chars, size[0], size[1], { lang: 'both', fs: size[2] }), V = /viewBox="([^"]+)"/.exec(s)[1].split(' ').map(Number), R = [], B = [...s.matchAll(/<g class="bub"[^>]*>([\s\S]*?)<\/g>/g)].map(m => { const r = /<rect[^>]*>/.exec(m[1])[0]; return { x: num(r, 'x'), y: num(r, 'y'), w: num(r, 'width'), h: num(r, 'height') }; });
+function panelFaults(art, f, chars, size, full) {
+  const s = A.panel(art, f, chars, size[0], size[1], { lang: 'both', fs: size[2], full }), V = /viewBox="([^"]+)"/.exec(s)[1].split(' ').map(Number), R = [], B = [...s.matchAll(/<g class="bub"[^>]*>([\s\S]*?)<\/g>/g)].map(m => { const r = /<rect[^>]*>/.exec(m[1])[0]; return { x: num(r, 'x'), y: num(r, 'y'), w: num(r, 'width'), h: num(r, 'height') }; });
   B.forEach((b, i) => { if (b.y + b.h > V[1] + V[3] + 2 || b.x < V[0] - 2 || b.x + b.w > V[0] + V[2] + 2) R.push('leaves the panel'); B.slice(i + 1).forEach(c => { if (Math.min(b.x + b.w, c.x + c.w) - Math.max(b.x, c.x) > 6 && Math.min(b.y + b.h, c.y + c.h) - Math.max(b.y, c.y) > 6) R.push('covers another bubble'); });
     (art.cast || []).forEach(c => { const look = ((chars[c.id] || chars['ch:' + c.id] || {}).d || {}).look || {}, eyes = FLOOR - (look.hair === 'ink' ? 270 : 480) * SCALE; if (c.x > b.x + 20 && c.x < b.x + b.w - 20 && b.y < eyes && b.y + b.h > eyes) R.push('covers a face'); }); });
   return [...new Set(R)];
 }
 const SIZES = [[900, 760, 30], [1180, 700, 34]];
-function comicFaults(G, chars) { const R = []; G.all('panel').forEach(p => { const a = K.byScene(G, 'art', p.d.scene); if (a) (p.d.frames || []).forEach(f => { if (!f.b.length) return; const w = [...new Set(SIZES.flatMap(z => panelFaults(a.d, f, chars, z)))]; if (w.length) R.push({ scene: p.d.scene, f, w }); }); }); return R; }
+function comicFaults(G, chars, full) { const R = []; G.all('panel').forEach(p => { const a = K.byScene(G, 'art', p.d.scene); if (a) (p.d.frames || []).forEach(f => { if (!f.b.length) return; const w = [...new Set(SIZES.flatMap(z => panelFaults(a.d, f, chars, z, full)))]; if (w.length) R.push({ scene: p.d.scene, f, w }); }); }); return R; }
 /* A long line becomes two lines, at the end of a sentence in both languages */
 const parts = (t, r) => (t.match(r) || []).map(x => x.trim()).filter(Boolean);
 function split(G, id) { const l = G.get(id), t = l && K.trOf(G, id); if (!l || l.st === 'approved' || !t) return false; const e = parts(l.d.en, /[^.!?…]+[.!?…]+["”’']*/g), z = parts(t.d.zh, /[^。！？…]+[。！？…]+[”’"]*/g); if (e.length < 2 || e.length !== z.length || e.join('').replace(/\s/g, '') !== l.d.en.replace(/\s/g, '') || z.join('') !== t.d.zh.replace(/\s/g, '')) return false; const n = Math.ceil(e.length / 2);
@@ -31,7 +31,9 @@ function split(G, id) { const l = G.get(id), t = l && K.trOf(G, id); if (!l || l
 function settle(G) { K.complete(G); K.sync(G, null, n => n.st !== 'approved'); K.impact(G).forEach(x => { const n = G.get(x.id); if (n && n.st !== 'approved') G.rebase(x.id); }); }
 function pictures(G, chars) {
   let fixed = 0; G.all('scene').forEach(s => { if (s.st === 'approved') return; const L = K.lineIds(G, s.id).map(l => l.d.who).filter(w => w && G.get('ch:' + w)), c = tidyCast(s.d.cast, L); if (JSON.stringify(c) !== JSON.stringify(s.d.cast)) { G.edit(s.id, { cast: c }, { by: s.by, st: s.st }); fixed++; } }); if (fixed) settle(G);
-  let bad = comicFaults(G, chars); for (let i = 0; i < 3 && bad.length; i++) { const ids = [...new Set(bad.flatMap(b => b.f.b.slice().sort((x, y) => y.en.length - x.en.length).slice(0, 1).map(x => x.line)))], n = ids.filter(id => split(G, id)).length; if (!n) break; fixed += n; settle(G); bad = comicFaults(G, chars); }
+  /* First a long line is split. Where that is not possible, the panel makes the words a little smaller by itself. */
+  let bad = comicFaults(G, chars, true); for (let i = 0; i < 3 && bad.length; i++) { const ids = [...new Set(bad.flatMap(b => b.f.b.slice().sort((x, y) => y.en.length - x.en.length).slice(0, 1).map(x => x.line)))], n = ids.filter(id => split(G, id)).length; if (!n) break; fixed += n; settle(G); bad = comicFaults(G, chars, true); }
+  if (bad.length) bad = comicFaults(G, chars);
   return { fixed, left: bad.map(b => `Comic, scene ${G.all('scene').findIndex(s => s.id === b.scene) + 1}: a bubble ${b.w.join(' and ')}`) };
 }
 
