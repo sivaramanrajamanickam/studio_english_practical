@@ -1,0 +1,13 @@
+*
+!/index.html
+!/class.html
+!/points.html
+!/login.html
+!/manifest.webmanifest
+!/icon.svg
+!/css
+!/css/**
+!/js
+!/js/**
+!/vendor
+!/vendor/**

@@ -1,0 +1,49 @@
+/* Run: node --test tests/  (Node 20 or newer, nothing to install) */
+const test = require('node:test'), A = require('node:assert/strict');
+['curriculum', 'scheme', 'core', 'art', 'world', 'samples'].forEach(f => { try { require('../js/' + f + '.js'); } catch (e) { if (!/scheme/.test(f)) throw e; } });
+const { core: K, CUR, CAST, SAMPLES } = globalThis.BQ;
+const chars = () => Object.fromEntries(K.clone(CAST).map(c => [c.id, c]));
+const make = f => { const ch = chars(), G = new K.Graph({}, id => ch[id]); K.fromScript(G, SAMPLES[f], { by: 'studio' }); G.put({ type: 'plan', d: { steps: K.PLAN } }); K.complete(G); return { G, ch }; };
+const types = l => [...new Set(l.map(x => x.type))].sort();
+
+test('a new sample has every asset and nothing is outdated', () => { for (const f of [1, 2, '2b', 3, 4, 5]) { const { G } = make(f), n = G.all('line').length; A.equal(G.all('tr').length, n); A.equal(G.all('ven').length, n); A.equal(G.all('sub').length, n); A.equal(G.all('panel').length, G.all('scene').length); A.deepEqual(K.impact(G), [], 'form ' + f); } });
+test('changing one line flags only what was made from it', () => {
+  const { G } = make(2), l = G.all('line')[3]; G.edit(l.id, { en: 'It has been here since 2018. We were the champions!' });
+  const im = K.impact(G); A.deepEqual(types(im), ['panel', 'sub', 'tr', 'ven']); A.equal(im.length, 4); // no question cites this line; the word "champion" is still in it
+  im.forEach(x => A.ok(x.why.length));
+});
+test('questions and vocabulary are flagged only when their line changes', () => {
+  const { G } = make(2), l = G.all('line').find(x => x.d.en.includes('only two weeks')); G.edit(l.id, { en: 'I arrived here last month.' });
+  A.equal(K.impact(G).filter(x => x.type === 'q').length, 1);
+  const w = G.all('line').find(x => x.d.en.includes('champions')); G.edit(w.id, { en: 'It has been here since 2019. We won!' }); A.ok(K.impact(G).some(x => x.type === 'word'));
+});
+test('updating touches only the affected assets and leaves the rest byte for byte the same', () => {
+  const { G } = make(2), before = K.clone(G.n), l = G.all('line')[3]; G.edit(l.id, { en: 'It has been here since 2018. We were the champions of the whole state that year!' });
+  const log = {}; K.sync(G, (id, old) => { log[id] = old; });
+  const t = K.trOf(G, l.id); A.ok(G.outdated(t.id), 'Mandarin waits for the teacher or Claude'); G.edit(t.id, { zh: '从2018年起就在这里。那一年我们是全州冠军！' }); t.deps = [G.dep(l.id, 'text')]; K.sync(G, (id, old) => { log[id] = old; });
+  A.deepEqual(K.impact(G), []); const sc = l.d.scene, changed = Object.keys(before).filter(i => JSON.stringify(before[i]) !== JSON.stringify(G.n[i]));
+  changed.forEach(i => { const n = G.n[i]; A.ok(n.d.line === l.id || n.d.scene === sc || i === l.id, n.type); }); A.ok(changed.length <= 8, changed.length + ' changed');
+  A.equal(K.byLine(G, 'sub', l.id).d.zh, '从2018年起就在这里。那一年我们是全州冠军！');
+});
+test('a picture is not redrawn for a dialogue edit, and a character edit flags pictures but not text', () => {
+  const { G, ch } = make(2); G.edit(G.all('line')[0].id, { en: 'It is Monday.' }); A.ok(!K.impact(G).some(x => x.type === 'art'));
+  const b = make(2); b.ch['ch:mei'].d.look.hairColor = '#aa0000'; const t = types(K.impact(b.G)); A.deepEqual(t, ['art']); const n = K.impact(b.G).length; A.equal(n, b.G.all('scene').filter(s => s.d.cast.some(c => c.id === 'mei')).length); void ch;
+});
+test('a recording is never replaced automatically', () => { const { G } = make(2), l = G.all('line')[1], v = K.byLine(G, 'ven', l.id); G.edit(v.id, { src: 'recorded', clip: 'c1' }); K.sync(G); G.edit(l.id, { en: 'Look! It has gone!' }); A.equal(K.impact(G).find(x => x.id === v.id).kind, 'hand'); K.sync(G); A.equal(G.get(v.id).d.clip, 'c1'); });
+test('edit keeps the previous version, and it can be restored', () => { const { G } = make(2), l = G.all('line')[1], old = G.edit(l.id, { en: 'New text.' }); A.equal(old.d.en, 'Look! The football trophy has gone!'); G.edit(l.id, old.d); A.equal(G.get(l.id).d.en, old.d.en); A.equal(G.get(l.id).v, 3); A.deepEqual(K.impact(G), []); });
+test('an approved item goes back to review when it is edited', () => { const { G } = make(2), l = G.all('line')[1]; l.st = 'approved'; G.edit(l.id, { en: 'x.' }); A.equal(l.st, 'review'); });
+test('every sample uses only official standards for its form', () => { for (const f of [1, 2, '2b', 3, 4, 5]) { const ok = new Set(CUR[parseInt(f)].std.filter(s => !s.none).map(s => s.c)); [...SAMPLES[f].std, ...SAMPLES[f].questions.map(q => q.std).filter(Boolean)].forEach(c => A.ok(ok.has(c), f + ' ' + c)); } });
+test('sample language gets harder from Form 1 to Form 5', () => { const avg = f => { const t = SAMPLES[f].scenes.flatMap(s => s.lines.map(l => l[1])); return t.join(' ').split(' ').length / t.length; }; const a = [1, 2, 3, 4, 5].map(avg); A.ok(a[0] < a[1] && a[1] < a[2] && a[2] <= a[3] + .5 && a[4] > a[1], a.map(x => x.toFixed(1)).join()); });
+test('quality check fails on invented standards, missing Mandarin and outdated media', () => {
+  const { G } = make(2), meta = { form: 2, ok: true }; let r = K.quality(G, meta, []); A.deepEqual(r.filter(x => x.lvl === 'fail'), []);
+  G.edit(G.one('std').id, { codes: ['1.3.1', '9.9.9'] }); const t = G.all('tr')[0]; G.remove(t.id); r = K.quality(G, meta, [{ name: 'Book', rights: 'restricted' }]); const f = r.filter(x => x.lvl === 'fail').map(x => x.msg).join('|');
+  A.match(f, /1\.3\.1, 9\.9\.9/); A.match(f, /1 lines have no Mandarin/); A.match(f, /outdated/); A.match(f, /restricted/);
+});
+test('the pupil copy holds no notes, prompts, history or standards', () => { const { G, ch } = make(2), p = K.pack(G, { form: 2, week: 18 }, ch), s = JSON.stringify(p); A.ok(!s.includes('Discipline link')); A.ok(!/"deps"|"by"|"st"|"v":[2-9]/.test(s)); A.equal(p.scenes.length, 6); A.ok(p.cast.din && p.cast.agnes); });
+test('subtitles export in time order', () => { const { G, ch } = make(2), s = K.subtitles(K.pack(G, { form: 2 }, ch), 'both', 'srt'); A.match(s, /^1\n00:00:03,600 --> /); const t = [...s.matchAll(/(\d\d:\d\d:\d\d,\d{3}) -->/g)].map(m => m[1]); A.deepEqual(t, t.slice().sort()); A.equal(t.length, 28); });
+test('no sample line is too long for its form', () => { for (const f of [1, 2, '2b', 3, 4, 5]) { const { G } = make(f); const w = K.quality(G, { form: parseInt(f), ok: true }, []).filter(x => x.lvl === 'warn'); A.deepEqual(w.map(x => x.msg), [], 'form ' + f); } });
+test('weekly plan covers 42 weeks for each form', t => { if (!BQ.SCHEME) return t.skip('scheme.js is not in this copy'); for (const f of [1, 2, 3, 4, 5]) { A.equal(BQ.SCHEME[f].weeks.length, 42); A.equal(BQ.SCHEME[f].weeks.flatMap(w => w.l).length, 126); } });
+test('a class climbs the ladder with points and can drop back, but never below level 1', () => {
+  let c = { name: '2 Amanah', points: 0 }; let r = K.award(c, 45, 'Quiet entry'); A.equal(r.from, 1); A.equal(r.to, 3); c = r.cls;
+  r = K.award(c, K.stepLevel(c, -1), 'Noise after two warnings'); A.equal(r.to, 2); c = r.cls; r = K.award(c, -500, ''); A.equal(r.to, 1); A.equal(r.cls.points, 0); A.equal(r.cls.log.length, 3);
+  r = K.award(c, K.stepLevel(c, 1), 'Teacher unlock'); A.equal(r.to, 3); A.equal(K.stepLevel({ points: 0 }, -1), 0); A.equal(K.levelFor(999), 6); });

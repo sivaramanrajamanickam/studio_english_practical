@@ -1,0 +1,16 @@
+{
+  "name": "english-quest-studio",
+  "private": true,
+  "version": "0.1.0",
+  "type": "commonjs",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test tests/core.test.js && node tests/slides.test.js && node tests/slidemaker.test.js",
+    "dev:test": "wrangler dev --port 8788 --var TEACHER_PASSWORD:test-password-123 --var TEST_AI_BASE:http://127.0.0.1:8799",
+    "test:server": "node --test tests/hosted.test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.45.0"
+  }
+}
