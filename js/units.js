@@ -1,5 +1,6 @@
 /* What each unit is about, for the AI. Facts only, in our own words: never text from a textbook.
-   Form 1 follows the 2027 textbook. Forms 2 and 3 follow the contents of their textbooks. Forms 4 and 5 use the weekly plan alone. */
+   Form 1 follows the 2027 textbook. Forms 2 and 3 follow the contents of their textbooks. Form 4 follows published lists of the modules of its textbook.
+   Form 5 has Units 1 to 3 of its textbook. Units 4 to 12 use the weekly plan, which names their pages, grammar and writing. */
 (function (g) {
 const BQ = g.BQ = g.BQ || {};
 const UNITS = { 1: {
@@ -26,9 +27,20 @@ const UNITS = { 1: {
   5: 'Subject: homes. Skills: extending a topic in conversation, an informal letter that accepts or declines. Grammar: future forms for plans and predictions.',
   6: 'Subject: sport. Skills: opinions, agreeing and disagreeing. Grammar: zero and first conditional.',
   7: 'Subject: extreme situations. Skills: describing photos, a story with suspense. Grammar: past perfect simple or continuous.',
-  8: 'Subject: free time. Skills: making decisions, talking about options, a postcard. Grammar: modals and semi-modals.' } };
+  8: 'Subject: free time. Skills: making decisions, talking about options, a postcard. Grammar: modals and semi-modals.' },
+4: {
+  1: 'Theme: Science and Technology. Subject: phones, computers and social networks. Skills: feedback on phone habits, an informal email. Grammar: present simple or continuous, used to, be used to, comparatives, quantifiers.',
+  2: 'Theme: People and Culture. Subject: professions, people we admire, accidents and brave acts. Skills: a story. Grammar: past simple or continuous, relative clauses.',
+  3: 'Theme: Consumerism and Financial Awareness. Subject: online shopping, discount shops, retailers. Skills: a formal or informal letter, comparing offers. Grammar: present perfect simple or continuous, modal verbs.',
+  4: 'Theme: People and Culture. Subject: teenage problems, education, popular culture, feelings. Skills: advice, a short argument. Grammar: future forms, zero, first and second conditional.',
+  5: 'Theme: People and Culture. Subject: travel, transport, travel idioms. Skills: an account of a true event, an informal email. Grammar: past perfect simple and continuous, reported speech.',
+  6: 'Theme: Health and Environment, with leisure. Subject: animals, town and country, places in Southeast Asia, television and film. Skills: an article on a place, a letter to an editor, a film review. Grammar: the passive, clauses of result, concession and purpose.' },
+5: {
+  1: 'Theme: People and Culture. Subject: kinds of families, household chores, personality, feelings. Skills: giving advice, an informal email. Grammar: present simple or continuous, stative verbs, relative clauses.',
+  2: 'Subject: legends, ghost stories, strange places. Skills: comparing, a story. Grammar: past simple or continuous, used to and would, be used to and get used to.',
+  3: 'Subject: how athletes earn money, sports venues, fitness. Skills: a radio sports report, comparing two photographs, an opinion essay. Grammar: present perfect simple or continuous, past simple or present perfect.' } };
 /* l: a lesson of the weekly plan */
 BQ.unitNote = l => { if (!l || !l.u) return ''; const f = +l.form, W = BQ.SCHEME && BQ.SCHEME[f] ? BQ.SCHEME[f].weeks.flatMap(w => w.l) : [], n = (/^Unit (\d+)/.exec(l.u) || [])[1], same = [...new Set(W.filter(x => n ? (/^Unit (\d+)/.exec(x.u) || [])[1] === n : x.u === l.u).filter(x => x.id !== l.id).map(x => x.t.replace(/ \(p\. [^)]*\)/g, '')))].slice(0, 14), t = UNITS[f] && UNITS[f][n];
-  return `Unit: ${l.u}. Subtopic of this lesson, and the one thing it must teach: ${l.t}.${t ? `\nThe textbook unit covers: ${t} Stay inside this theme and level, but write everything new.` : ''}${same.length ? `\nOther lessons of the unit, taught on other days, so only touch on them: ${same.join('; ').slice(0, 700)}.` : ''}`; };
+  return `Unit: ${l.u}. Subtopic of this lesson, and the one thing it must teach: ${l.t}.${t ? `\nThe textbook unit covers: ${t} Stay inside this theme and level, but write everything new. Where the subtopic names other grammar, the subtopic wins.` : ''}${same.length ? `\nOther lessons of the unit, taught on other days, so only touch on them: ${same.join('; ').slice(0, 700)}.` : ''}`; };
 BQ.UNITS = UNITS;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

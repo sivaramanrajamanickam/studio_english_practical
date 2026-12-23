@@ -90,10 +90,21 @@ test('comics are measured, and bad pictures and bubbles are put right', () => {
   const c = V.tidyCast([{ id: 'a', x: 800, flip: true }, { id: 'b', x: 820 }], ['a', 'b', 'c']); A.deepEqual(c.map(x => x.x), [400, 800, 1200]); A.equal(c[0].flip, false); A.equal(c[2].flip, true);
 });
 test('Gemini gets the unit, and its spelling and class names are put right', () => {
-  require('../js/units.js'); const l = BQ.auto.order().find(l => l.form === 1 && /^Unit 4/.test(l.u)), n = BQ.unitNote(l); A.match(n, /budget/); A.ok(n.includes(l.t)); BQ.auto.order().forEach(l => A.ok(BQ.unitNote(l).length < 1500)); [1, 2, 3].forEach(f => BQ.auto.order().filter(l => l.form === f).map(l => (/^Unit (\d+)/.exec(l.u) || [])[1]).filter(Boolean).forEach(u => A.ok(BQ.UNITS[f][u], f + ' ' + u)));
+  require('../js/units.js'); const l = BQ.auto.order().find(l => l.form === 1 && /^Unit 4/.test(l.u)), n = BQ.unitNote(l); A.match(n, /budget/); A.ok(n.includes(l.t)); BQ.auto.order().forEach(l => A.ok(BQ.unitNote(l).length < 1700)); [1, 2, 3, 4].forEach(f => BQ.auto.order().filter(l => l.form === f).map(l => (/^Unit (\d+)/.exec(l.u) || [])[1]).filter(Boolean).forEach(u => A.ok(BQ.UNITS[f][u], f + ' ' + u)));
   const s = BQ.ai.str; A.equal(s('He organizes a catalog in the Center and recognized his favorite color.'), 'He organises a catalogue in the Centre and recognised his favourite colour.'); A.equal(s('What size is the prize?'), 'What size is the prize?'); A.equal(s('五安曼班和中一Amanah班'), '中五诚信班和中一诚信班'); A.equal(s('5 Amanah'), '5 Amanah');
 });
 test('a repair can replace a question and add a task for a standard', () => {
   const { G } = make(2), V = BQ.review, q = G.all('q')[0], N = G.all('q').length, std = BQ.CUR[2].std.filter(s => !s.none).map(s => s.c), c = std.find(x => x[0] === '2'), w = { kind: 'open', q: 'Work with a partner. Ask about the notice.', zh: '两人一组，问一问告示。', opts: ['It says that the hall is closed.'], skill: 'Speaking', std: c };
   const r = V.applyStory(G, { questions: [{ id: 'q0', msg: 'wrong skill', new: w }], add: [Object.assign({}, w, { q: 'Tell your partner about the notice.' })] }, 2, [c]); A.equal(r.n, 2); A.deepEqual(r.left, []); A.equal(G.get(q.id).d.skill, 'Speaking'); A.equal(G.all('q').length, N + 1);
+});
+test('a repair keeps two reading questions and counts the tasks it wrote', () => {
+  const { G } = make(2), V = BQ.review, R = () => G.all('q').filter(q => q.d.skill === 'Reading'); G.all('q').forEach((q, i) => G.edit(q.id, { skill: i < 2 ? 'Reading' : 'Speaking', std: '1.1.1' })); const c = BQ.CUR[2].std.find(s => !s.none && s.c[0] === '1').c, w = { kind: 'open', q: 'Listen to Scene 1. What is lost?', zh: '听第一场。', opts: ['A card.'], skill: 'Listening', std: c };
+  const a = V.applyStory(G, { questions: [{ id: 'q0', new: w }] }, 2, [c]); A.equal(R().length, 2); A.ok(G.all('q').some(q => q.d.q === w.q)); A.ok(a.done.has(c));
+  const v = V.credit(V.verdict({ topic: { fits: 'yes' }, level: { fits: 'yes' }, standards: [{ code: c, fits: 'no', why: 'no task' }] }, {}, [c]), a.done); A.deepEqual(v.notes, []); A.equal(v.std[0].ok, 'yes');
+});
+test('only general advice is learnt', () => { const u = BQ.auto.useful; A.equal(u('Pair speaking tasks with code 2.1.1.'), false); A.equal(u('Follow exact house rules in every lesson.'), false); A.equal(u('Use the past simple for finished actions in the story.'), true); });
+test('an empty slide is filled and a missing slide is added', () => {
+  if (!BQ.slides) require('../js/slides.js'); if (!BQ.slidemaker) require('../js/slidemaker.js'); require('../js/decks/form-2.js'); const M = BQ.slidemaker, V = BQ.review, id = 'L2007', full = M.clean(BQ.DECKS[id]), n = full.slides.findIndex(s => s.k === 'sort'), opts = Object.assign({}, M.START, { kinds: full.slides.map(s => s.k) }), l = BQ.auto.order().find(l => l.id === id), d = K.clone(full); d.slides[n].items = [];
+  const p = M.problems(id, d, opts); A.ok(p.some(t => /too few cards/.test(t))); A.ok(V.deckPrompt(d, l, [], {}, p).includes('the number is the bin')); A.deepEqual(V.applyDeck(id, d, { slides: [{ n, slide: full.slides[n] }] }, opts).deck.slides[n].items, full.slides[n].items);
+  const e = K.clone(full), gone = e.slides.splice(n, 1)[0], q = M.problems(id, e, opts); A.ok(q.some(t => /Missing slide/.test(t))); A.ok(V.deckPrompt(e, l, [], {}, q).includes('For a missing slide')); A.equal(V.applyDeck(id, e, { slides: [{ n: e.slides.length, slide: gone }] }, opts).deck.slides.filter(s => s.k === 'sort').length, 1);
 });

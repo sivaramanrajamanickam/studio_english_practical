@@ -69,12 +69,13 @@ const official = l => l.sp.filter(c => { const s = BQ.CUR[l.form].std.find(x => 
 /* v: 2 is the check that knows the unit and repairs what it finds. Drafts with an older check are read once more. */
 const checked = (v, left) => ({ at: Date.now(), v: 2, ok: !left.length, notes: left.slice(0, 8), std: v.std.map(s => [s.c, s.ok]) });
 /* Reads and corrects. What is still open goes back to Gemini once more, and only what is left after that reaches the teacher. */
-const learn = r => { const L = st.learn = st.learn || [], k = t => t.toLowerCase().replace(/[^a-z]/g, '').slice(0, 40); if (r && r.length > 12 && !(st.forgot || []).includes(r) && !L.some(x => k(x) === k(r))) L.unshift(r); st.learn = L.slice(0, 8); };
+const learn = r => { const L = st.learn = st.learn || [], k = t => t.toLowerCase().replace(/[^a-z]/g, '').slice(0, 40); if (r && r.length > 24 && !/\d\.\d|\b(?:codes?|standards?|house rules?|DSKP|json|scene \d)\b/i.test(r) && !(st.forgot || []).includes(r) && !L.some(x => k(x) === k(r))) L.unshift(r); st.learn = L.slice(0, 8); };
 const taught = () => (st.learn || []).length ? ' Avoid mistakes from earlier lessons: ' + st.learn.join(' ') : '';
 async function readStory(G, l, open) {
-  const once = async op => { const o = await request('check', V.storyPrompt(G, l, official(l), D.chars, op), { json: true }), v = V.verdict(o, l, official(l)), a = V.applyStory(G, o, l.form, official(l)); learn(v.rule); return { v, n: a.n, left: a.left }; };
+  const once = async op => { const o = await request('check', V.storyPrompt(G, l, official(l), D.chars, op), { json: true }), v = V.verdict(o, l, official(l)), a = V.applyStory(G, o, l.form, official(l)); learn(v.rule); return { v, n: a.n, left: a.left, done: a.done }; };
+  if (G.all('q').filter(q => q.d.skill === 'Reading').length < 2) open = [...(open || []), 'Fewer than two Reading questions are left. Add Reading questions until there are two.'];
   const r = await once(open), more = [...r.v.notes, ...r.v.weak, ...r.left]; if (r.v.bad || !more.length) return r;
-  try { const q = await once(more); return Object.assign(q, { n: q.n + r.n }); } catch (e) { if (e.halt) throw e; console.warn(e); return r; }
+  try { const q = await once(more); V.credit(q.v, q.done); return Object.assign(q, { n: q.n + r.n }); } catch (e) { if (e.halt) throw e; console.warn(e); return r; }
 }
 async function story(l, list) {
   const old = list.find(p => p.lesson === l.id), codes = official(l), own = Object.values(D.chars).filter(c => String(c.d.form || '').startsWith('Form ' + l.form));
@@ -105,7 +106,7 @@ async function recheck(l, p) {
 const askDeck = q => request('slides', q.prompt, { system: q.system, fmt: 'json' });
 async function readDeck(l, deck, opts, open) {
   const once = async (d, op) => { const o = await request('check', V.deckPrompt(d, l, official(l), D.chars, op), { json: true }), v = V.verdict(o, l, official(l)), a = V.applyDeck(l.id, d, o, opts); learn(v.rule); return { v, deck: a.deck, n: a.n }; };
-  const r = await once(deck, open), more = [...r.v.notes, ...r.v.weak, ...BQ.slidemaker.problems(l.id, r.deck, opts)]; if (r.v.bad || !more.length) return r;
+  const r = await once(deck, [...(open || []), ...BQ.slidemaker.problems(l.id, deck, opts)]), more = [...r.v.notes, ...r.v.weak, ...BQ.slidemaker.problems(l.id, r.deck, opts)]; if (r.v.bad || !more.length) return r;
   try { const q = await once(r.deck, more); return Object.assign(q, { n: q.n + r.n }); } catch (e) { if (e.halt) throw e; console.warn(e); return r; }
 }
 async function slides(l) {
@@ -167,5 +168,5 @@ app.views.auto = () => {
   <small>Keep this tab open and the computer awake. You can use other tabs. If the tab closes, open the studio again and it goes on from the same lesson. When the money is nearly used up, and when it stops, you get an alert here and a notice on this computer. Everything stays a draft until you approve it. No voices, music or video are made.</small></section>
   ${needs()}${(st.learn || []).length ? `<section class="card stack"><h2>What Gemini has learnt</h2><p class="soft">The check wrote these rules after finding faults. Gemini gets them with every new story and slide deck.</p>${st.learn.map((t, i) => `<div class="row"><span>${h(t)}</span><span class="sp"></span>${btn('Remove', 'autoforget', { i }, 's')}</div>`).join('')}</section>` : ''}<section class="card stack"><div class="row"><h2>Made so far</h2><span class="sp"></span><small>${n} stories and ${k} slide decks of ${O.length} lessons</small></div>${st.log.length ? st.log.map(e => `<div class="row"><div><b>${h(e.title || e.t)}</b><br><small>Form ${e.form}, Week ${e.w}, ${time(e.at)}. ${e.fail ? 'Not finished: ' + h(e.fail) : [e.pid && 'Story', e.deck && 'Slides'].filter(Boolean).join(' and ') + (e.re ? ', checked again.' : '.')} ${h(e.notes.map(x => x.replace(/\.$/, '')).join('. '))}</small></div><span class="sp"></span>${e.pid ? btn('Open', 'open', { id: e.pid }, 's') : ''}${e.deck ? btn('Slides', 'maker', { id: e.id }, 's') : ''}</div>`).join('') : '<p class="soft">Nothing yet.</p>'}</section>`;
 };
-BQ.auto = { faults, order: ORDER };
+BQ.auto = { useful: r => { const was = st; st = { learn: [] }; learn(r); const L = st.learn; st = was; return L.length > 0; }, faults, order: ORDER };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
