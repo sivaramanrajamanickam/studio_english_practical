@@ -22,6 +22,17 @@ BQ.lit.add({
     hudson: who('Mrs Hudson', '哈德森太太', 'The housekeeper', '房东太太', { build: 'grown', skin: '#f0cba8', hair: 'bun', hairColor: '#8a7a70', eyes: '#4a5a6a', outfit: 'housek', hat: 'mob' }, { pitch: 1.1, rate: .94, g: 'f' }, 'She owns 221B Baker Street, and nothing surprises her now.', '她是贝克街221B号的房东，现在已经没有什么事能让她惊讶了。')
   },
   plan: [['The Man with the Fiery Hair', '红发如火的人'], ['Eight Weeks of A', '抄了八个星期的A'], ['The Knees of a Pair of Trousers', '一条裤子的膝盖'], ['In the Dark', '黑暗之中']],
+  /* what happens, after Conan Doyle. Only words marked "from the book" may be quoted */
+  beats: {
+    2: ['lx-baker. Mr Wilson goes on with his story, on the same morning in 1890. Watson still wants to laugh, and Holmes has stopped smiling.',
+      'lx-office. Wilson’s first day at the League. Mr Ross gives him a table, a chair and an encyclopaedia, and he must copy it out by hand from ten to two. He must not leave the room for any reason, or he loses everything. Wilson brings his own ink, pen and paper.',
+      'lx-office. Weeks pass. Ross comes to look less and less, and then not at all. Wilson does not dare to go out. He copies Abbots, Archery, Armour and Architecture, and hopes to reach the letter B soon. He is paid four gold pounds every Saturday, and he enjoys being important.',
+      'lx-pawn. The evenings. Spaulding is always cheerful and tells Wilson to go on with it. He is often in the cellar with his camera. Wilson notices dusty knees and thinks nothing of it.',
+      'lx-office. After eight weeks, on a Saturday morning, the door is locked. A small card is nailed to it. From the book: “The Red-headed League is dissolved. October 9, 1890.”',
+      'lx-pope. Wilson runs round the offices in the building. Nobody has heard of the League. The landlord says that the red-headed man was a lawyer called William Morris, who moved out yesterday. The new address is a factory for artificial knees, and nobody there knows him.',
+      'lx-pawn. Wilson asks his assistant what to do. Spaulding says that he should wait for a letter. Wilson is not a man who waits, so he comes to Holmes.',
+      'lx-baker. Holmes and Watson laugh aloud, and Wilson is hurt. Holmes says sorry, and then asks about the assistant: how long he has been there, why he works for half the pay, what he looks like. He sits up at the white mark on the forehead. When Wilson has gone, Holmes says that this is a problem for three pipes, and asks for fifty minutes of silence. At the end he jumps up: he wants to look at a street and at a pair of knees.']
+  },
   chapters: [{
     n: 1, title: 'The Man with the Fiery Hair', titleZh: '红发如火的人',
     synopsis: 'On an autumn morning Dr Watson finds a stout man with fiery red hair in Holmes’s room. The man tells them about an advertisement, a street full of red heads, and a job that was too good to be true.',

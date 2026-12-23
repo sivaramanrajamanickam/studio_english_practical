@@ -80,9 +80,11 @@ All need the teacher's cookie unless marked. Changes must come from the same sit
 
 ## Literature
 
-- A section of its own, open to every form. The automatic lessons never touch it, and making or playing a chapter calls no paid service.
+- A section of its own, open to every form. The automatic lessons never touch it, and playing a chapter calls no paid service.
 - One book is one file in `js/books`, registered with `BQ.lit.add`. `BQ.lit.chapter(book, n)` turns a chapter into the ordinary lesson copy, with `lit` added: theme, heroes, narrator, opening and closing. `js/player.js` reads `pk.lit`.
 - `js/litart.js` (London) and `js/litart-arthur.js` (King Arthur) hold the worlds of the books: clothes, hair, hats, places, colours. They are hidden (non-enumerable), so ordinary lessons and the AI never pick them. Each book gets a look of its own time and place.
 - Publishing saves `packs/lit-…` and `packages/lit-…` with `form: 0` and `lit`. `forClass` in `worker/index.js` opens those to every class, at the level that the class has unlocked.
 - Retell only works out of copyright, in our own words. For Chinese classics work from the Chinese original, because the famous English translations may still be protected.
+- Gemini can write a chapter (`js/litwrite.js`), only when the teacher presses the button on the book page or asks Claude for it. A chapter can be written when its events are set down in the book (`beats`), its places are drawn (`places`) and the chapter before it exists. One request writes, one checks and corrects by address (`2.p1`, `2.l3`, `2.n`, `q4`); the counted checks cost nothing. The rules are the group Literature in the Guide for Gemini.
+- A draft is saved as `settings/lit-<book>-<n>`, never in this repository, and waits for approval like any other chapter. Over Claude's connection one answer may take a minute at most, so `write_literature_chapter` works in four steps and keeps its parts in `settings/litpart-<book>-<n>`.
 - `tests/lit.test.js` checks every chapter: both languages everywhere, speakers present in the scene, all pictures drawable.

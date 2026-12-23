@@ -9,21 +9,21 @@ const NEW = () => ({ text: {}, off: [], own: [] }); let G = NEW();
 const fixed = id => /^level\d$/.test(id);                       // a form always needs a level
 const std = id => (I.RULES.find(r => r[0] === id) || [])[3] || '';
 const get = id => !fixed(id) && G.off.includes(id) ? '' : G.text[id] || std(id);
-const USES = [['all', 'All work'], ['story', 'Stories and comics'], ['slides', 'Slides'], ['check', 'Checking and repair']];
+const USES = [['all', 'All work'], ['story', 'Stories and comics'], ['slides', 'Slides'], ['lit', 'Literature'], ['check', 'Checking and repair']];
 const learnt = () => BQ.auto ? BQ.auto.learnt() : [];
 /* What goes to the end of a prompt: first what Gemini learnt, then the teacher's own rules, which win */
 function extra(kind, form) {
-  const L = kind === 'check' ? [] : learnt().filter(t => { const m = /^For Form (\d):/.exec(t); return !m || +m[1] === +form; }), T = G.own.filter(r => r.on && (r.use === 'all' || r.use === kind) && (!r.form || r.form === +form)).map(r => r.t);
+  const L = kind === 'check' || kind === 'lit' ? [] : learnt().filter(t => { const m = /^For Form (\d):/.exec(t); return !m || +m[1] === +form; }), T = G.own.filter(r => r.on && (r.use === 'all' || r.use === kind) && (!r.form || r.form === +form)).map(r => r.t);
   return (L.length ? '\nAvoid mistakes from earlier lessons: ' + L.join(' ') : '') + (T.length ? `\nThe teacher’s own rules. Where they differ from a rule above, they win, but the official standards and the JSON form stay as they are:\n- ${T.join('\n- ')}${kind === 'check' ? '\nReport and correct what breaks them.' : ''}` : '');
 }
 const load = async () => { G = Object.assign(NEW(), await app.get(PATH) || {}); return G; };
 /* Read again before each change, so that a change made on another device is not lost */
 const change = async f => { await load(); f(G); await app.save(PATH, G); app.render(); };
 BQ.guide = { get, extra, load, set: x => { G = Object.assign(NEW(), x || {}); } };
-if (!app.views || !app.btn) return;
+if (!app || !app.views || !app.btn) return;
 
 const { views: V, act, chg, btn, opts, toast } = app, h = BQ.art.esc;
-const GROUPS = ['Stories', 'Words and level', 'English and Mandarin', 'Comics', 'Writing guides', 'DSKP', 'Slides'];
+const GROUPS = ['Stories', 'Words and level', 'English and Mandarin', 'Comics', 'Writing guides', 'DSKP', 'Slides', 'Literature'];
 V.guide = () => {
   const box = r => { const [id, , title] = r, on = !G.off.includes(id), edited = !!G.text[id]; return `<div class="stack"><div class="row">${fixed(id) ? `<b>${h(title)}</b>` : `<label class="ck"><input type="checkbox" id="gon-${id}" data-c="guideon" data-id="${id}" ${on ? 'checked' : ''}> <b>${h(title)}</b></label>`}${edited ? '<span class="tag">Changed by you</span>' : ''}<span class="sp"></span>${edited ? btn('Put back the first text', 'guideback', { id }, 'link s') : ''}</div><textarea id="gt-${id}" aria-label="${h(title)}" rows="${Math.min(7, 2 + Math.floor(get(id).length / 130))}" data-c="guidetext" data-id="${id}" ${on || fixed(id) ? '' : 'disabled'}>${h(G.text[id] || std(id))}</textarea></div>`; };
   const L = learnt();
