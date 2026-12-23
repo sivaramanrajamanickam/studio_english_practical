@@ -5,6 +5,7 @@ Plain JavaScript, no build step. `worker/` runs on Cloudflare. `js/` runs in the
 | File | Job |
 |---|---|
 | `js/core.js` | Project graph, asset hashes and versions, stages, quality checks, points and levels, subtitles, pupil copy |
+| `js/anime.js` | The anime design themes. `art.js` picks the theme, this file draws it. A new theme is one entry in `TH`, one in `WASH` and one in `THEMES` |
 | `js/art.js`, `js/world.js`, `js/sound.js` | Drawn characters and places, the fictional school, music and effects |
 | `js/player.js` | The six levels, words, act it out, quiz and battle |
 | `js/app.js`, `js/project.js` | The teacher's studio |

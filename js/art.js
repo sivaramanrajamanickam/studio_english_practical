@@ -13,8 +13,12 @@ const T = (x, y, s, f, t, e) => `<text x="${x}" y="${y}" font-size="${s}" fill="
 /* ---------- characters. Origin = between the feet. Height about 545. ---------- */
 const POSES = { idle: [[-74, -245, -70, -172], [74, -245, 70, -172]], wave: [[-74, -245, -70, -172], [96, -300, 104, -392]], point: [[-74, -245, -70, -172], [112, -290, 178, -304]], think: [[-80, -232, 6, -226], [84, -250, 34, -338]], hips: [[-104, -262, -52, -214], [104, -262, 52, -214]], cheer: [[-98, -318, -112, -412], [98, -318, 112, -412]], hold: [[-80, -232, -26, -250], [80, -232, 26, -250]], shrug: [[-92, -238, -126, -286], [92, -238, 126, -286]], sorry: [[-68, -236, -8, -262], [68, -236, 8, -262]], walk: [[-86, -252, -108, -190], [80, -246, 52, -178]], punch: [[-70, -262, -22, -286], [120, -312, 196, -318]], block: [[-76, -280, 10, -330], [82, -290, 34, -318]], kick: [[-104, -300, -76, -356], [92, -286, 60, -330]], power: [[-112, -288, -146, -214], [112, -288, 146, -214]], fall: [[-116, -330, -150, -388], [116, -330, 150, -388]] };
 const EXPR = ['happy', 'laugh', 'neutral', 'sad', 'worried', 'surprised', 'angry', 'think'];
-const HAIR = ['bob', 'spiky', 'braid', 'neat', 'bun', 'wavy', 'tudung', 'cap', 'veil', 'hood', 'ink'];
-const FIT = { pinafore: 'Turquoise pinafore', shirt: 'White shirt, green trousers', kurung: 'White baju kurung', prefect: 'Prefect blue', teacher: 'Teacher', worker: 'Work clothes', sport: 'Sports kit', smart: 'Blouse and skirt', nun: 'Religious sister', priest: 'Priest', agent: 'Agent suit', villain: 'Villain cloak' };
+const HAIR = ['bob', 'spiky', 'braid', 'neat', 'bun', 'wavy', 'tudung', 'cap', 'veil', 'hood', 'ink', 'messy', 'under', 'swept', 'pony', 'long'];
+/* the first design has no drawing of its own for the newer hair and clothes, so it uses the nearest one */
+const NEAR = { messy: 'spiky', under: 'neat', swept: 'neat', pony: 'braid', long: 'wavy', ninja: 'agent', knight: 'agent', king: 'villain' };
+const THEMES = { shounen: ['Shounen action', '少年热血', 'Sharp eyes, bold lines and strong shadows, like a weekly action manga.'], ninja: ['Hidden village', '忍者村', 'The agents wear headbands, scarves and wraps, with a swirling power-up.'], legend: ['Legend heroes', '英雄传说', 'The agents wear armour and capes. The villain wears gold.'], drama: ['School drama', '校园物语', 'Big soft eyes, thin lines and falling petals, for friendship stories.'], manga: ['Manga ink', '黑白漫画', 'Black and white with dotted shadows and one colour for each hero.'], neon: ['Neon city', '霓虹都市', 'Night colours with a bright edge of light.'], brush: ['Brush legend', '水墨武侠', 'Thick brush lines on old paper, like a wuxia tale.'], cartoon: ['Classic cartoon', '经典卡通', 'The first design: rounder, younger and simple.'] };
+let theme = 'shounen'; const anime = () => BQ.anime && BQ.anime.TH[theme];
+const FIT = { pinafore: 'Turquoise pinafore', shirt: 'White shirt, green trousers', kurung: 'White baju kurung', prefect: 'Prefect blue', teacher: 'Teacher', worker: 'Work clothes', sport: 'Sports kit', smart: 'Blouse and skirt', nun: 'Religious sister', priest: 'Priest', agent: 'Agent suit', villain: 'Villain cloak', ninja: 'Ninja gear', knight: 'Knight armour', king: 'Golden armour' };
 
 function eyes(x, k, iris) {
   const o = 36, y = -428; let s = '';
@@ -35,11 +39,11 @@ function mouth(x) {
   return `<g class="m0">${P(shut, fill, INK, 5)}</g><g class="m1" style="display:none">${P(`M-16 ${y - 2}q16 -6 32 0q-2 26 -16 26q-14 0 -16 -26z`, '#8d2742', INK, 4.5)}${C(0, y + 16, 8, 5, '#f07f8d')}</g>`;
 }
 function person(L, o) {
-  L = L || {}; o = o || {}; const x = EXPR.includes(o.expr) ? o.expr : 'happy', pose = POSES[o.pose] || POSES.idle;
+  L = L || {}; o = o || {}; if (anime() && L.hair !== 'ink') return BQ.anime.draw(L, o, anime()); if (NEAR[L.hair] || NEAR[L.outfit]) L = Object.assign({}, L, { hair: NEAR[L.hair] || L.hair, outfit: NEAR[L.outfit] || L.outfit }); const x = EXPR.includes(o.expr) ? o.expr : 'happy', pose = POSES[o.pose] || POSES.idle;
   const sk = col(L.skin, '#f3c7a0'), sd = shade(sk, -.13), h = col(L.hairColor, '#2b2130'), hl = shade(h, .2), style = L.hair || 'bob', fit = L.outfit || 'shirt', ac = col(L.accent, '#e5304f'), iris = col(L.eyes, '#5a3b2b');
   const F = { pinafore: ['#ffffff', '#17a2ab'], shirt: ['#ffffff', '#5d6b3a'], kurung: ['#ffffff', '#17a2ab'], prefect: ['#8cc3ee', '#263a6b'], teacher: [ac, shade(ac, -.32)], worker: ['#4f83a8', '#3b4657'], sport: [ac, '#26304d'], smart: [ac, '#34405f'], nun: ['#dfe6ee', '#dfe6ee'], priest: ['#23212c', '#23212c'], agent: ['#232c4f', '#232c4f'], villain: ['#3b2a5e', '#231a3a'] }[fit] || ['#fff', '#5d6b3a'];
   const [top, bot] = F, long = ['kurung', 'teacher', 'nun', 'priest', 'smart'].includes(fit), skirt = fit === 'pinafore' || long, topS = shade(top, -.12);
-  if (style === 'ink') return ink(x, o, ac);
+  if (style === 'ink') { const k = ink(x, o, ac); return theme === 'manga' ? k.replace(/#2b1d4d/g, '#2a2a30').replace(/#6d4fb3/g, '#8a8a94').replace(/#150d2b/g, '#0d0d10') : k; }
   let s = C(0, 2, 88, 13, '#1b1430', 'opacity=".22"');
   if (o.pose === 'power') s = FX.aura(ac) + s;
   if (fit === 'villain') s += P('M-54 -336C-130 -240 -120 -110 -150 -30L-96 -52L-60 -14L-20 -46L20 -14L60 -52L104 -16L150 -34C118 -110 130 -240 54 -336Z', '#51397f');
@@ -109,7 +113,7 @@ const FX = {
   words: () => `<g class="fxw" font-weight="900">${[['WIN', 330, 300], ['SINCE', 640, 210], ['FOR', 1000, 250], ['HAVE', 1270, 330], ['真', 480, 470], ['词', 1130, 500]].map(w => T(w[1], w[2], 74, '#ffd02e', w[0], `text-anchor="middle" stroke="${INK}" stroke-width="10" paint-order="stroke"`)).join('')}</g>`
 };
 const FXN = { '': 'None', speed: 'Speed lines', impact: 'Impact burst', shield: 'Word shield', beam: 'Power beam', words: 'Flying words' };
-const face = (L, expr) => `<svg viewBox="-125 -585 250 270" aria-hidden="true">${person(L, { expr })}</svg>`;
+const face = (L, expr) => `<svg viewBox="${(L || {}).hair === 'ink' ? '-150 -400 300 324' : !anime() ? '-125 -585 250 270' : L.build === 'young' ? '-84 -572 168 181' : '-88 -604 176 190'}" aria-hidden="true">${person(L, { expr })}</svg>`;
 
 /* ---------- props ---------- */
 const PROPS = {
@@ -148,8 +152,8 @@ const BG = {
   garden: ['School garden', () => R(0, 0, 1600, 640, '#b6e6f2', 0, 'class="sky"') + cloud(380, 140, 1) + cloud(1180, 110, 1.2) + tree(220, 580, 1.9) + tree(1390, 580, 1.8) + tree(760, 540, 1.1) + palm(1060, 560, 1.5) + R(0, 540, 1600, 360, '#7ccb74') + P('M0 760Q500 660 1600 780V900H0Z', '#69bb63', 0) + [[520, 650], [600, 690], [1000, 660], [1090, 700], [470, 720]].map((p, i) => P(`M${p[0]} ${p[1]}v-44`, 'none', '#2f8b4d', 6) + [0, 72, 144, 216, 288].map(a => `<ellipse transform="translate(${p[0]} ${p[1] - 52}) rotate(${a})" cx="0" cy="-14" rx="9" ry="14" fill="${i % 2 ? '#e5304f' : '#ffd02e'}"/>`).join('') + C(p[0], p[1] - 52, 7, 7, '#fff4c4')).join('') + R(660, 600, 300, 18, '#a8693d', 5) + R(690, 618, 16, 60, '#7a4626') + R(914, 618, 16, 60, '#7a4626')]
 };
 const TIMES = { day: 'Day', morning: 'Morning', evening: 'Evening', night: 'Night', rain: 'Rain' };
-const tint = t => ({ morning: R(0, 0, 1600, 900, '#ffd27a', 0, 'opacity=".14"'), evening: R(0, 0, 1600, 900, '#ff7a3c', 0, 'opacity=".22"'), night: R(0, 0, 1600, 900, '#131a4f', 0, 'opacity=".5"'), rain: R(0, 0, 1600, 900, '#3a5f86', 0, 'opacity=".26"') + `<g class="rain" stroke="#d8f0ff" stroke-width="3" opacity=".55">${Array.from({ length: 60 }, (_, i) => `<path d="M${(i * 271) % 1640} ${(i * 157) % 900}l-12 44"/>`).join('')}</g>` }[t] || '');
-const bgSvg = a => a.img ? `<image href="${esc(a.img)}" x="0" y="0" width="1600" height="900" preserveAspectRatio="xMidYMid slice"/>` : (BG[a.bg] || BG.classroom)[1]();
+const tint = t => (theme === 'manga' && t !== 'rain' ? { evening: R(0, 0, 1600, 900, '#101018', 0, 'opacity=".16"'), night: R(0, 0, 1600, 900, '#101018', 0, 'opacity=".42"') } : { morning: R(0, 0, 1600, 900, '#ffd27a', 0, 'opacity=".14"'), evening: R(0, 0, 1600, 900, '#ff7a3c', 0, 'opacity=".22"'), night: R(0, 0, 1600, 900, '#131a4f', 0, 'opacity=".5"'), rain: R(0, 0, 1600, 900, '#3a5f86', 0, 'opacity=".26"') + `<g class="rain" stroke="#d8f0ff" stroke-width="3" opacity=".55">${Array.from({ length: 60 }, (_, i) => `<path d="M${(i * 271) % 1640} ${(i * 157) % 900}l-12 44"/>`).join('')}</g>` }[t] || '');
+const wash = s => anime() && BQ.anime.WASH[theme] ? BQ.anime.WASH[theme](s) : s, bgSvg = a => wash(a.img ? `<image href="${esc(a.img)}" x="0" y="0" width="1600" height="900" preserveAspectRatio="xMidYMid slice"/>` : (BG[a.bg] || BG.classroom)[1]());
 const FLOOR = 868, SCALE = .98;
 const variant = (s, open, shut) => { if (open) s = s.replace('<g class="m0">', '<g style="display:none">').replace('<g class="m1" style="display:none">', '<g>'); if (shut) s = s.replace('<g class="open">', '<g style="display:none">').replace('<g class="shut" style="display:none">', '<g>'); return s; };
 function scene(a, chars, o) { // inner svg for one illustration
@@ -188,5 +192,7 @@ function panel(a, f, chars, pw, ph, o) {
   if (f.sfx) out += `<g transform="translate(${X + W * .7} ${Y + H * .8}) rotate(-10)">${T(0, 0, 84 * k, '#ffd02e', f.sfx, `text-anchor="middle" font-weight="900" stroke="${INK}" stroke-width="${10 * k}" paint-order="stroke"`)}</g>`;
   return svg(out, `${X} ${Y} ${W} ${H}`, `width="${pw}" height="${ph}" preserveAspectRatio="xMidYMid slice" role="img"`);
 }
-BQ.art = { person, variant, propSvg: k => PROPS[k] ? PROPS[k]() : '', burst, face, scene, svg, bubble, panel, wrap, tw, esc, INK, R, C, T, POSES: Object.keys(POSES), FX, FXN, EXPR, HAIR, FIT, BG, PROPS: Object.keys(PROPS), TIMES, bgSvg, tint, FLOOR, SCALE, shade };
+/* draw something in another theme, for previews */
+const as = (t, f) => { const o = theme; theme = THEMES[t] ? t : o; try { return f(); } finally { theme = o; } };
+BQ.art = { person, as, NEAR, THEMES, get theme() { return theme; }, set theme(t) { theme = THEMES[t] ? t : 'shounen'; }, variant, propSvg: k => PROPS[k] ? PROPS[k]() : '', burst, face, scene, svg, bubble, panel, wrap, tw, esc, INK, R, C, T, POSES: Object.keys(POSES), FX, FXN, EXPR, HAIR, FIT, BG, PROPS: Object.keys(PROPS), TIMES, bgSvg, tint, FLOOR, SCALE, shade };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

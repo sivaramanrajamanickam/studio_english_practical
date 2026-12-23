@@ -20,6 +20,7 @@ function answer(p) {
   if (/different next chapters/.test(p)) return { next: [['A', 'One. Two.'], ['B', 'One. Two.'], ['C', 'One. Two.']] };
   if (/You are the assistant/.test(p)) return { reply: 'I suggest a shorter first line.', edits: [] };
   if (/questions for this Form/.test(p)) return { questions: script(1).questions }; if (/checking a bilingual/.test(p)) return { issues: [] }; if (/choose 8 useful words/.test(p)) return { words: script(1).words, grammar: script(1).grammar };
+  if (/^Write a character for/.test(p)) return { name: 'Test Goalkeeper', zh: '测试守门员', role: 'Pupil', form: 'Form 4', person: 'Silent and exact.', goal: 'To read one poem aloud', fear: 'The stage', strong: 'Focus', weak: 'Silence', catch: 'I saw that coming.', catchZh: '我早就看到了。', past: 'He writes poems in his gloves.', power: 'Quiet Catch', ties: 'Plays with Aiman', talk: 'Few words', level: 'B1', grow: 'Reads on stage', look: { hair: 'swept', outfit: 'sport', build: 'tall', skin: '#c98d5e', hairColor: '#241c22', accent: '#3d8a54', eyes: 'bad', glasses: false } };
   return { ok: true };
 }
 export const start = port => new Promise(res => { const s = http.createServer((q, r) => { let b = ''; q.on('data', c => b += c).on('end', () => {

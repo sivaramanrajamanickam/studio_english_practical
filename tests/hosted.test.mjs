@@ -47,3 +47,7 @@ test('Claude can help but cannot approve', async () => {
 });
 test('long lists arrive complete', async () => { for (let i = 0; i < 27; i++) await put('snaps/s' + String(i).padStart(2, '0'), { n: i }); let next = '', n = 0; do { const r = (await call('/api/list?c=snaps&after=' + next)).d; n += r.docs.length; next = r.next; } while (next); assert.equal(n, 27); for (let i = 0; i < 27; i++) await call('/api/doc?p=snaps/s' + String(i).padStart(2, '0'), { method: 'DELETE' }); });
 test('wrong passwords are slowed down', async () => { let s; for (let i = 0; i < 9; i++) s = (await call('/api/login', { d: { password: 'no' + i } })).s; assert.equal(s, 429); });
+test('the design theme reaches the class screen, and one class can have its own', async () => {
+  const look = async () => (await call('/api/pupil/' + code, { anon: 1 })).d.look, old = (await call('/api/doc?p=settings/studio')).d.d; assert.equal((await call('/js/anime.js', { anon: 1 })).s, 200);
+  await put('settings/studio', Object.assign({}, old, { look: 'legend' })); assert.equal(await look(), 'legend'); await put('classes/t1', { name: 'Test 2', form: 2, look: 'ninja' }); assert.equal(await look(), 'ninja'); await put('classes/t1', { name: 'Test 2', form: 2 }); assert.equal(await look(), 'legend'); await put('settings/studio', old);
+});
