@@ -21,6 +21,7 @@ function faults(s, form, scenes) {
   const R = [], F = BQ.CUR[form], lines = s.scenes.flatMap(c => c.lines), prose = s.scenes.flatMap(c => c.prose), zh = /[\u4e00-\u9fff]/, words = t => t.split(/\s+/).filter(Boolean).length;
   if (s.scenes.length < scenes) R.push(`There are ${s.scenes.length} scenes, not ${scenes}.`);
   s.scenes.forEach((c, i) => { if (c.lines.length < 4) R.push(`Scene ${i + 1} has only ${c.lines.length} lines.`); if (!c.prose.length) R.push(`Scene ${i + 1} has no story book text.`); });
+  const places = k => new Set(s.scenes.map(c => String(c[k] || '').toLowerCase().trim())).size; if (scenes > 3 && places('bg') < 3 && places('loc') < 3) R.push('The story stays in fewer than three places. Move it, and let something happen that changes the plan.');
   const noZh = lines.concat(prose).filter(x => !zh.test(x.zh)).length; if (noZh) R.push(`${noZh} lines or paragraphs have no Mandarin.`);
   const long = lines.filter(l => l.en.split(/[.!?…]+/).some(x => words(x) > F.max)).length; if (long > lines.length / 5) R.push(`${long} lines have a sentence of more than ${F.max} words.`);
   const per = prose.reduce((a, p) => a + words(p.en), 0) / Math.max(1, s.scenes.length); if (per < I.BOOK[form][0] * .6) R.push(`The story book text has about ${Math.round(per)} words a scene, and it needs at least ${I.BOOK[form][0]}.`);
@@ -71,8 +72,9 @@ const checked = (v, left) => ({ at: Date.now(), v: 2, ok: !left.length, notes: l
 /* Reads and corrects. What is still open goes back to Gemini once more, and only what is left after that reaches the teacher. */
 const learn = r => { const L = st.learn = st.learn || [], k = t => t.toLowerCase().replace(/[^a-z]/g, '').slice(0, 40); if (r && r.length > 24 && !/\d\.\d|\b(?:codes?|standards?|house rules?|DSKP|json|scene \d)\b/i.test(r) && !(st.forgot || []).includes(r) && !L.some(x => k(x) === k(r))) L.unshift(r); st.learn = L.slice(0, 8); };
 const taught = () => (st.learn || []).length ? ' Avoid mistakes from earlier lessons: ' + st.learn.join(' ') : '';
-async function readStory(G, l, open) {
-  const once = async op => { const o = await request('check', V.storyPrompt(G, l, official(l), D.chars, op), { json: true }), v = V.verdict(o, l, official(l)), a = V.applyStory(G, o, l.form, official(l)); learn(v.rule); return { v, n: a.n, left: a.left, done: a.done }; };
+async function readStory(G, l, open, title) {
+  let name = null;
+  const once = async op => { const o = await request('check', V.storyPrompt(G, l, official(l), D.chars, op, name ? name[0] : title), { json: true }), v = V.verdict(o, l, official(l)), a = V.applyStory(G, o, l.form, official(l)), t = I.str(o.title, 120), tz = I.str(o.titleZh, 120); if (t && tz && V.same(title, l.t) && !V.same(t, l.t)) name = [t, tz]; learn(v.rule); return { v, name, n: a.n, left: a.left, done: a.done }; };
   if (G.all('q').filter(q => q.d.skill === 'Reading').length < 2) open = [...(open || []), 'Fewer than two Reading questions are left. Add Reading questions until there are two.'];
   const r = await once(open), more = [...r.v.notes, ...r.v.weak, ...r.left]; if (r.v.bad || !more.length) return r;
   try { const q = await once(more); V.credit(q.v, q.done); return Object.assign(q, { n: q.n + r.n }); } catch (e) { if (e.halt) throw e; console.warn(e); return r; }
@@ -89,7 +91,7 @@ async function story(l, list) {
   try { await attempt(''); } catch (e) { if (e.halt) throw e; }
   try {
     if (!r) await attempt('\nAn earlier answer was cut off. Keep the JSON complete.'); else if (r.bad.length) await attempt(again(r));
-    for (;;) { await keep({ why: `Checking “${r.s.title}” against its topic, standards, level, Mandarin and pictures.` }); seen = await readStory(r.G, l, r.bad); if (!seen.v.bad || tries > 1) break; r.off = true; r.bad = seen.v.notes; await attempt(again(r)); }
+    for (;;) { await keep({ why: `Checking “${r.s.title}” against its topic, standards, level, Mandarin and pictures.` }); seen = await readStory(r.G, l, r.bad, r.s.title); if (seen.name) [r.s.title, r.s.titleZh] = seen.name; if (!seen.v.bad || tries > 1) break; r.off = true; r.bad = seen.v.notes; await attempt(again(r)); }
   } catch (e) { if (!r) throw e; if (e.halt) stop = e; else console.warn(e); }
   const pic = V.pictures(r.G, D.chars), left = [...(seen ? [...seen.v.notes, ...seen.left] : []), ...(r.off ? [] : r.bad.filter(t => { const m = /^Scene (\d+): pupils of different/.exec(t); return !m || r.G.all('scene')[m[1] - 1].d.bg === 'classroom'; })), ...pic.left], s = r.s;
   Object.assign(m, { title: s.title, titleZh: s.titleZh }); if (seen) m.review = checked(seen.v, left);
@@ -99,9 +101,9 @@ async function story(l, list) {
 }
 /* A lesson from before: the same check and the same corrections. Approved items are never touched. */
 async function recheck(l, p) {
-  await keep({ why: `Checking “${p.title}”, which was made before.` }); const g0 = await app.get('graphs/' + p.id); if (!g0) throw new Error('This lesson did not load.'); const G = new K.Graph(g0.nodes, app.char), r = await readStory(G, l, p.review ? p.review.notes : null), pic = V.pictures(G, D.chars), left = [...r.v.notes, ...r.left, ...pic.left];
+  await keep({ why: `Checking “${p.title}”, which was made before.` }); const g0 = await app.get('graphs/' + p.id); if (!g0) throw new Error('This lesson did not load.'); const G = new K.Graph(g0.nodes, app.char), r = await readStory(G, l, p.review ? p.review.notes : null, p.title), pic = V.pictures(G, D.chars), left = [...r.v.notes, ...r.left, ...pic.left];
   const far = await app.get('graphs/' + p.id), o = app.project && app.project(); if (!far || far.rev !== g0.rev || o && o.m.id === p.id) throw new Error('You were changing this lesson, so its check was left for later.');
-  const m = Object.assign({}, p, { review: checked(r.v, left) }); await app.save('graphs/' + p.id, { nodes: G.n, rev: (g0.rev || 1) + 1 }); app.summary(m, G); await app.save('projects/' + p.id, m); const i = D.projects.findIndex(x => x.id === p.id); if (i >= 0) D.projects[i] = m; return { pid: p.id, title: m.title, fixed: r.n + pic.fixed, left };
+  const m = Object.assign({}, p, { review: checked(r.v, left) }, r.name ? { title: r.name[0], titleZh: r.name[1] } : {}); await app.save('graphs/' + p.id, { nodes: G.n, rev: (g0.rev || 1) + 1 }); app.summary(m, G); await app.save('projects/' + p.id, m); const i = D.projects.findIndex(x => x.id === p.id); if (i >= 0) D.projects[i] = m; return { pid: p.id, title: m.title, fixed: r.n + pic.fixed, left };
 }
 const askDeck = q => request('slides', q.prompt, { system: q.system, fmt: 'json' });
 async function readDeck(l, deck, opts, open) {
@@ -109,9 +111,12 @@ async function readDeck(l, deck, opts, open) {
   const r = await once(deck, [...(open || []), ...BQ.slidemaker.problems(l.id, deck, opts)]), more = [...r.v.notes, ...r.v.weak, ...BQ.slidemaker.problems(l.id, r.deck, opts)]; if (r.v.bad || !more.length) return r;
   try { const q = await once(r.deck, more); return Object.assign(q, { n: q.n + r.n }); } catch (e) { if (e.halt) throw e; console.warn(e); return r; }
 }
-async function slides(l) {
-  await keep({ why: `Making the slides for Form ${l.form}, ${l.t}.` }); let r = await BQ.slidemaker.make(l.id, askDeck, WISH + taught()), c = null, stop = null;
-  try { c = await readDeck(l, r.deck, r.opts); if (c.v.bad) { r = await BQ.slidemaker.make(l.id, askDeck, WISH + ' An earlier deck failed for these reasons: ' + c.v.notes.join(' ')); c = null; c = await readDeck(l, r.deck, r.opts); } } catch (e) { if (e.halt) stop = e; else console.warn(e); }
+/* The slides use the same Mandarin for the key words as the story */
+const terms = async pid => { const g = pid && await app.get('graphs/' + pid), W = g ? Object.values(g.nodes).filter(n => n.type === 'word' && n.d.zh).slice(0, 10).map(n => `${n.d.w} = ${n.d.zh}`) : []; return W.length ? ` The story of this lesson uses these words, so use the same Mandarin for them: ${W.join('; ')}.` : ''; };
+async function slides(l, pid) {
+  const WORDS = await terms(pid);
+  await keep({ why: `Making the slides for Form ${l.form}, ${l.t}.` }); let r = await BQ.slidemaker.make(l.id, askDeck, WISH + WORDS + taught()), c = null, stop = null;
+  try { c = await readDeck(l, r.deck, r.opts); if (c.v.bad) { r = await BQ.slidemaker.make(l.id, askDeck, WISH + WORDS + ' An earlier deck failed for these reasons: ' + c.v.notes.join(' ')); c = null; c = await readDeck(l, r.deck, r.opts); } } catch (e) { if (e.halt) stop = e; else console.warn(e); }
   const now = await app.get('decks/' + l.id); if (hasDeck(now, l.id)) return { left: [], fixed: 0, stop }; const left = c ? [...c.v.notes, ...BQ.slidemaker.problems(l.id, c.deck, r.opts)] : r.bad;
   await app.saveDeck(l.id, Object.assign({ old: [] }, now, { deck: null, draft: c ? c.deck : r.deck, opts: r.opts, at: Date.now() }, c ? { review: checked(c.v, left) } : {})); return { left, fixed: c ? c.n : 0, stop };
 }
@@ -129,10 +134,10 @@ async function work() {
     await save({ run: ME, dev: DEV, on: true, why: 'Starting.' });
     for (;;) {
       let j; for (let i = 0; !j; i++) try { j = await next(); if (!j) break; } catch (e) { if (i > 30) throw e; await rest(6e4, 'The studio did not answer. Trying again soon.'); } if (!j) throw halt('Finished: every lesson in the plan has a story and slides.'); const e = { id: j.l.id, form: j.l.form, w: j.l.w, t: j.l.t, at: 0, notes: [] };
-      const note = (r, what) => { if (r.fixed) e.notes.push(`${what}: ${r.fixed} corrected`); e.notes.push(...r.left); if (r.stop) throw r.stop; };
-      try { if (j.s || j.rs) { const r = j.s ? await story(j.l, j.list) : await recheck(j.l, j.rs); Object.assign(e, { pid: r.pid, title: r.title }); if (j.s) { st.n++; st.poor = r.left.length && !r.stop ? (st.poor || 0) + 1 : 0; } else e.re = 1; note(r, 'Story'); } if (j.k || j.rk) { const r = j.k ? await slides(j.l) : await recheckDeck(j.l, j.rk); e.deck = 1; note(r, 'Slides'); } st.row = 0; }
-      catch (x) { if (x.halt) { if (e.pid || e.deck) st.log = [Object.assign(e, { at: Date.now() }), ...st.log].slice(0, 60); throw x; } console.warn(x); e.fail = x.message; st.bad[j.l.id] = (st.bad[j.l.id] || 0) + 1; st.row++; }
-      e.at = Date.now(); e.notes = e.notes.slice(0, 8); st.log = [e, ...st.log].slice(0, 60); await keep({});
+      const from = st.used; const note = (r, what) => { if (r.fixed) e.notes.push(`${what}: ${r.fixed} corrected`); e.notes.push(...r.left); if (r.stop) throw r.stop; };
+      try { if (j.s || j.rs) { const r = j.s ? await story(j.l, j.list) : await recheck(j.l, j.rs); Object.assign(e, { pid: r.pid, title: r.title }); if (j.s) { st.n++; st.poor = r.left.length && !r.stop ? (st.poor || 0) + 1 : 0; } else e.re = 1; note(r, 'Story'); } if (j.k || j.rk) { const r = j.k ? await slides(j.l, e.pid || (j.list.find(p => p.lesson === j.l.id && p.cover) || {}).id) : await recheckDeck(j.l, j.rk); e.deck = 1; note(r, 'Slides'); } st.row = 0; }
+      catch (x) { if (x.halt) { e.rm = st.used - from; if (e.pid || e.deck) st.log = [Object.assign(e, { at: Date.now() }), ...st.log].slice(0, 60); throw x; } console.warn(x); e.fail = x.message; st.bad[j.l.id] = (st.bad[j.l.id] || 0) + 1; st.row++; }
+      e.at = Date.now(); e.rm = st.used - from; e.notes = e.notes.slice(0, 8); st.log = [e, ...st.log].slice(0, 60); await keep({});
       if (st.poor > 4) { st.poor = 0; throw halt('Paused, because the last five new stories all still had faults after repair. Please read them before going on. The quality may have dropped.'); }
       if (st.row > 2) { st.row = 0; throw halt('Paused, because three lessons in a row failed. The last reason: ' + e.fail); }
     }
@@ -166,7 +171,7 @@ app.views.auto = () => {
   <div class="row"><b>${money()}</b><span class="sp"></span><small>${u.calls || 0} requests this month, with no limit on the number</small></div><div class="bar ${used / st.cap >= .8 ? 'warn' : ''}"><i style="width:${Math.min(100, used / st.cap * 100)}%"></i></div>
   <div class="row"><label class="f">Stop this run at (RM)<input type="number" min="1" max="${L.rm}" id="autocap" data-c="autocap" value="${st.cap}"></label></div>
   <small>Keep this tab open and the computer awake. You can use other tabs. If the tab closes, open the studio again and it goes on from the same lesson. When the money is nearly used up, and when it stops, you get an alert here and a notice on this computer. Everything stays a draft until you approve it. No voices, music or video are made.</small></section>
-  ${needs()}${(st.learn || []).length ? `<section class="card stack"><h2>What Gemini has learnt</h2><p class="soft">The check wrote these rules after finding faults. Gemini gets them with every new story and slide deck.</p>${st.learn.map((t, i) => `<div class="row"><span>${h(t)}</span><span class="sp"></span>${btn('Remove', 'autoforget', { i }, 's')}</div>`).join('')}</section>` : ''}<section class="card stack"><div class="row"><h2>Made so far</h2><span class="sp"></span><small>${n} stories and ${k} slide decks of ${O.length} lessons</small></div>${st.log.length ? st.log.map(e => `<div class="row"><div><b>${h(e.title || e.t)}</b><br><small>Form ${e.form}, Week ${e.w}, ${time(e.at)}. ${e.fail ? 'Not finished: ' + h(e.fail) : [e.pid && 'Story', e.deck && 'Slides'].filter(Boolean).join(' and ') + (e.re ? ', checked again.' : '.')} ${h(e.notes.map(x => x.replace(/\.$/, '')).join('. '))}</small></div><span class="sp"></span>${e.pid ? btn('Open', 'open', { id: e.pid }, 's') : ''}${e.deck ? btn('Slides', 'maker', { id: e.id }, 's') : ''}</div>`).join('') : '<p class="soft">Nothing yet.</p>'}</section>`;
+  ${needs()}${(st.learn || []).length ? `<section class="card stack"><h2>What Gemini has learnt</h2><p class="soft">The check wrote these rules after finding faults. Gemini gets them with every new story and slide deck.</p>${st.learn.map((t, i) => `<div class="row"><span>${h(t)}</span><span class="sp"></span>${btn('Remove', 'autoforget', { i }, 's')}</div>`).join('')}</section>` : ''}<section class="card stack"><div class="row"><h2>Made so far</h2><span class="sp"></span><small>${n} stories and ${k} slide decks of ${O.length} lessons</small></div>${st.log.length ? st.log.map(e => `<div class="row"><div><b>${h(e.title || e.t)}</b><br><small>Form ${e.form}, Week ${e.w}, ${time(e.at)}${e.rm ? `, RM${e.rm.toFixed(2)}` : ''}. ${e.fail ? 'Not finished: ' + h(e.fail) : [e.pid && 'Story', e.deck && 'Slides'].filter(Boolean).join(' and ') + (e.re ? ', checked again.' : '.')} ${h(e.notes.map(x => x.replace(/\.$/, '')).join('. '))}</small></div><span class="sp"></span>${e.pid ? btn('Open', 'open', { id: e.pid }, 's') : ''}${e.deck ? btn('Slides', 'maker', { id: e.id }, 's') : ''}</div>`).join('') : '<p class="soft">Nothing yet.</p>'}</section>`;
 };
 BQ.auto = { useful: r => { const was = st; st = { learn: [] }; learn(r); const L = st.learn; st = was; return L.length > 0; }, faults, order: ORDER };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

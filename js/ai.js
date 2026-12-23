@@ -82,6 +82,9 @@ Official Form ${f} standards:\n${stdList(f)}\n<data name="${r.name.replace(/[<>"
 Write an ORIGINAL bilingual story for Form ${m.form} pupils: ${LEVELS[m.form]}. They are weak in English and stronger in Mandarin. ${RULE}
 Rules:
 - Exactly ${m.scenes} scenes with ${m.form < 3 ? '6 to 9' : '7 to 11'} lines each. Tell the story mainly through dialogue and spoken inner monologue ("thought"). Give each speaker their own voice. Let characters react to each other, disagree, joke and change their minds. Use narration for at most one short line a scene.
+- It must be a story and not an explanation with characters in it. In scene 1 the main character wants something and has a problem with something to lose. In the middle a choice of theirs makes it worse. At the end they solve it by using the language point or skill of the lesson. Never let a character lecture: show the language in use while something happens. Use at least three different places.
+- Give the story its own title that makes pupils curious. Never use the title of the lesson.
+- Translate each key term of the lesson in the same way every time, with its usual school meaning: supporting details are 支撑细节, and never 次要细节, which means minor details.
 - At most ${BQ.CUR[m.form].max} words in a sentence. End every line with punctuation.
 - "zh" is a natural translation in ${zhName(m.script)}. It must keep the full meaning.
 - ${HOUSE}
@@ -93,7 +96,7 @@ Rules:
 - ${bookRule(m.form, m.script)}
 - Give every spoken line a face and a pose that fit its words, and change them as feelings change. Every line becomes a comic panel and a moment in the animation.
 - Pupils must be able to answer every question from the story. ${m.action ? BQ.WORLD.agency + ' Include one or two fight scenes: use poses punch, kick, block, power and fall, effects, bg arena or hq, music battle and move shake. A correct English sentence must be what wins the fight.' : 'Keep it a realistic school story.'}
-- No blood, weapons, romance, real people, brand names or copyrighted characters. Discipline problems are solved with fairness and never shame a pupil. Treat every religion with respect.
+- No blood, weapons, romance, real people, brand or product names (say “an old blue phone”) or copyrighted characters. Discipline problems are solved with fairness and never shame a pupil. Treat every religion with respect.
 - Use only official codes from the list. ${(m.codes || []).length ? 'Use the codes the teacher wants.' : '3 to 5 codes, from at least two skills.'}
 - ${STRAND} Among the questions there is one task for each code you use, and pupils must do in it what the wording of that standard says. For a speaking code, a riddle about the story is wrong. Right is a pair task with useful sentences: “Work with a partner. Ask: What does the notice say? Answer: It says that ___.”
 JSON: {"title":"","titleZh":"","synopsis":"2 to 3 sentences","moral":"","std":[""],"goals":["2 or 3 objectives that start with a verb such as Identify, Explain or Describe"],"scenes":[{"title":"","loc":"","bg":"one of: ${keys(BQ.art.BG)}","time":"one of: ${keys(BQ.art.TIMES)}","music":"one of: ${keys(BQ.sound.TRACKS)}","sfx":"empty or one of: ${keys(BQ.sound.SFX)}","move":"pushin|out|left|right|still|shake","fx":"empty or one of: ${keys(BQ.art.FX)}","action":"what happens","cast":[{"id":"","pose":"one of: ${BQ.art.POSES.join(', ')}","expr":"one of: ${BQ.art.EXPR.join(', ')}","x":420,"flip":false}],"props":[{"k":"one of: ${keys(BQ.art.PROPS)}","x":900,"y":830}],"prose":[{"en":"one paragraph","zh":""}],"lines":[${SAID()}]}],${EXTRAS},"questions":[${QSHAPE}],"next":[["title","one sentence for a possible next chapter"]],"notes":"short note for the teacher"}
@@ -146,7 +149,7 @@ Give 8 words, 1 grammar point and 6 questions.\nOfficial Form ${to} standards:\n
 const YEAR = { 一: '一', 二: '二', 三: '三' }, UP = { 一: '四', 二: '五' };
 const zhForm = t => t.replace(/初中([一二三])(?:年[级級])?/g, (m, n) => '中' + YEAR[n]).replace(/初([一二三])(?=年[级級]|的?(?:新?生|学生|學生|同学|同學|男生|女生|班))(?:年[级級])?/g, (m, n) => '中' + YEAR[n]).replace(/高中?([一二])年[级級]/g, (m, n) => '中' + UP[n]);
 /* American spelling in a word that has a British one */
-const IZE = /\b((?:re|dis|un)?(?:organ|recogn|real|apolog|memor|summar|emphas|critic|special|final|util|priorit|symbol|personal|minim|maxim|visual|general|familiar|standard|categor|energ|social|modern|normal))iz(?=(?:e|es|ed|er|ers|ing|ation|ations|able)\b)/gi;
+const IZE = /\b(?!(?:cap|down|re|over|super|out|under|mid|fun|king|queen|bite|pint|life|full)siz)([a-z]{3,})iz(?=(?:e|es|ed|er|ers|ing|ation|ations|able)\b)/gi;
 const brit = t => t.replace(IZE, '$1is').replace(/\b(catalog)(?=s?\b)/gi, '$1ue').replace(/\b(neighb|fav|hon|behavi|col|harb|flav)or(?=s|ed|ite|ites|ful|ly|hood|ing|able|\b)/gi, '$1our').replace(/\b(cent)er(?=s?\b)/gi, '$1re');
 const zhClass = t => t.replace(/中?([一二三四五])?\s*(?:Amanah|安曼|阿曼纳)\s*班/g, (m, n) => (n ? '中' + n : '') + '诚信班');
 const str = (x, n) => zhClass(brit(zhForm(String(x == null ? '' : x)))).replace(/\s+/g, ' ').trim().slice(0, n || 600), arr = x => Array.isArray(x) ? x : [], one = (x, o, d) => Object.prototype.hasOwnProperty.call(o, x) ? x : d;
