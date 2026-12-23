@@ -43,6 +43,8 @@ export async function runQueue(env) {
     } catch (e) {
       const why = e instanceof Fault ? e.message : 'The studio had a problem.'; if (!(e instanceof Fault)) console.error(e && e.stack || e);
       if (['limit', 'credit', 'no_key'].includes(e.code)) { await save(env, id, Object.assign(j, { busy: 0 })); const c = await S.get(CTL); await S.set(CTL, Object.assign(c.d, { on: false, why, at: Date.now() })); return; }
+      /* Cloudflare may wake us in a city that the AI company does not serve, such as Hong Kong. That costs nothing and says nothing about the book, so it is not a failed try */
+      if (e.code === 'place') { await save(env, id, Object.assign(j, { busy: 0, why })); return; }
       await save(env, id, fail(j, why, Date.now()));
     }
     return;
