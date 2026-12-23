@@ -21,7 +21,7 @@ const TYPES = {
 };
 // parts of a node that others may be built from
 const PART = {
-  line: { text: d => [d.en, d.who, d.kind] },
+  line: { text: d => [d.en, d.who, d.kind], look: d => [d.expr || '', d.pose || ''] },
   tr: { text: d => [d.zh] },
   scene: { setting: d => [d.bg, d.time, d.cast, d.fx || ''], story: d => [d.title, d.action] },
   art: { pic: d => [d.bg, d.time, d.cast, d.props, d.img || '', d.fx || ''] },
@@ -91,15 +91,29 @@ const trOf = (G, lid) => G.all('tr').find(t => t.d.line === lid);
 const byLine = (G, type, lid) => G.all(type).find(t => t.d.line === lid);
 const byScene = (G, type, sid) => G.all(type).find(t => t.d.scene === sid);
 
-function frames(G, sid) { // comic beats: at most two speech bubbles in a panel, captions ride along
-  const out = []; let cur = null, sp = 0;
-  for (const l of lineIds(G, sid)) {
-    const cap = l.d.kind === 'narration';
-    if (!cur || (!cap && sp >= 2) || (cap && cur.b.length)) { cur = { b: [] }; out.push(cur); sp = 0; }
-    const t = trOf(G, l.id); cur.b.push({ line: l.id, who: l.d.who, kind: l.d.kind, en: l.d.en, zh: t ? t.d.zh : '' }); if (!cap) sp++;
-  }
-  return out.length ? out : [{ b: [] }];
+/* How a line is said. The writer (or the AI) may set a face and a pose on a line. If not, the words decide, so old lessons come alive too. */
+const CALM = new Set(['', 'idle', 'walk', 'think', 'wave', 'point', 'hips', 'shrug', 'hold']);
+const FEEL = [[/\b(sorry|apologi[sz]e|my (mistake|fault)|forgive)\b/, 'sad', 'sorry'], [/\b(ha ha|haha|funny|joke)\b/, 'laugh', ''], [/\b(we won|we did it|hooray|champions?!|well done|awesome|amazing|fantastic|yes!)/, 'laugh', 'cheer'], [/\b(stop|wrong|liar|how dare|never|leave (him|her|me|us)|not (true|fair))\b.*!/, 'angry', 'point'], [/\b(oh no|gone|vanished|disappeared|help|ouch|impossible)\b/, 'surprised', ''], [/\b(afraid|scared|worried|nervous|trouble|miss (him|her|them|home))\b/, 'worried', ''], [/^(hello|hi|good morning|welcome|goodbye|bye|see you)\b/, 'happy', 'wave'], [/^(look|there|over there|this way|follow me)\b/, '', 'point'], [/\b(thank|thanks|great|good idea|glad|happy|friend)\b/, 'happy', '']];
+function feel(l, base) { base = base || {}; const t = String(l.en || '').toLowerCase(), B = base.expr || 'neutral', still = ['neutral', 'happy', 'think'].includes(B); let e = '', p = ''; const f = FEEL.find(x => x[0].test(t)); if (l.kind === 'thought') { e = f && f[1] || (still ? 'think' : ''); p = 'think'; } else if (f) { e = f[1]; p = f[2]; } else if (/\?\s*$/.test(t)) { e = still ? 'think' : ''; p = /^(why|how|what|who|where)\b/.test(t) ? 'shrug' : ''; } else if (/!\s*$/.test(t) && B === 'neutral') e = 'happy';
+  return { expr: l.expr || e || B, pose: l.pose || (p && CALM.has(base.pose || '') ? p : base.pose || 'idle') }; }
+const DOWN = new Set(['sad', 'worried', 'angry']), REACT = { angry: 'worried', surprised: 'surprised', laugh: 'happy', sad: 'worried', worried: 'think', happy: 'happy' }, HITS = { punch: 'POW!', kick: 'WHAM!', block: 'CLANG!', power: 'WHOOSH!', fall: 'THUD!' };
+/* Comic panels. short: up to two bubbles in a panel. auto: an opening view, one speaker at a time, faces that react, and action beats. long: a reaction after almost every line. */
+function frames(G, sid, cut) {
+  const out = [], bub = l => { const t = trOf(G, l.id); return { line: l.id, who: l.d.who, kind: l.d.kind, en: l.d.en, zh: t ? t.d.zh : '' }; }, L = lineIds(G, sid);
+  if (cut === 'short') { let cur = null, sp = 0; for (const l of L) { const cap = l.d.kind === 'narration'; if (!cur || (!cap && sp >= 2) || (cap && cur.b.length)) { cur = { b: [] }; out.push(cur); sp = 0; } cur.b.push(bub(l)); if (!cap) sp++; } return out.length ? out : [{ b: [] }]; }
+  const s = G.get(sid), cast = (s && s.d.cast) || [], base = id => cast.find(c => c.id === id), len = l => l.d.en.trim().split(/\s+/).length, hit = {}; let acts = 0, faces = 0; const maxFace = cut === 'long' ? 6 : 2;
+  const one = (f, ...ls) => { ls.forEach(l => { if (!l.d.who || !base(l.d.who)) return; const x = feel(l.d, base(l.d.who)); (f.ex = f.ex || {})[l.d.who] = x.expr; (f.po = f.po || {})[l.d.who] = x.pose; }); f.b = ls.map(bub); out.push(f); return f; };
+  let i = 0; if (L[0] && L[0].d.kind === 'narration') { one({ k: 'wide' }, L[0]); i = 1; } else out.push({ k: 'wide', cap: (s && (s.d.loc || s.d.title)) || '', b: [] });
+  for (; i < L.length; i++) { const l = L[i], n = L[i + 1], c = base(l.d.who);
+    if (l.d.kind === 'narration') { one({ k: 'wide' }, l); continue; }
+    if (c && HITS[c.pose] && !hit[c.id] && acts < 2) { hit[c.id] = 1; acts++; out.push({ k: 'act', who: c.id, sfx: HITS[c.pose], b: [] }); }
+    if (cut !== 'long' && n && l.d.kind === 'speech' && n.d.kind === 'speech' && c && base(n.d.who) && l.d.who !== n.d.who && len(l) <= 6 && len(n) <= 6) { one({ k: 'two' }, l, n); i++; continue; }
+    const f = one({ k: c && len(l) <= 14 && (l.d.kind === 'thought' || /!/.test(l.d.en) || out.length % 2) ? 'close' : 'solo' }, l), mood = c ? f.ex[l.d.who] : '', o = cast.find(x => x.id !== l.d.who && (!n || x.id !== n.d.who)) || cast.find(x => x.id !== l.d.who);
+    if (o && c && l.d.kind === 'speech' && faces < maxFace && !HITS[o.pose] && (cut === 'long' ? n : /!/.test(l.d.en) && REACT[mood])) { faces++; out.push({ k: 'react', who: o.id, b: [], ex: { [o.id]: DOWN.has(o.expr) ? o.expr : REACT[mood] || 'think' } }); } }
+  return out;
 }
+/* Comic rows: wide views take a whole row, the others go two by two. Three rows make a page. */
+function comicPages(F) { const rows = []; let r = null; F.forEach((f, i) => { const w = f.f ? f.f : f; if (w.k === 'wide') { r = null; rows.push([i]); } else if (r && r.length < 2) r.push(i); else { r = [i]; rows.push(r); } }); const out = []; for (let i = 0; i < rows.length; i += 3) out.push(rows.slice(i, i + 3)); return out; }
 function cues(G, sid) { let t = .6; return lineIds(G, sid).map(l => { const s = byLine(G, 'sub', l.id), sec = s ? s.d.sec : enSec(l.d.en); const c = { line: l.id, sub: s ? s.id : null, at: Math.round(t * 10) / 10, sec }; t += sec + .5; return c; }); }
 
 /* Build or rebuild the assets that need no AI. Returns the new {d,deps} for a node. */
@@ -108,9 +122,9 @@ const MAKE = {
   ven(G, n) { const l = G.get(n.d.line); return { d: { text: l.d.en, who: l.d.who, sec: enSec(l.d.en), src: 'device', clip: '' }, deps: [G.dep(l.id, 'text'), ...(G.get('ch:' + l.d.who) ? [G.dep('ch:' + l.d.who, 'voice')] : [])] }; },
   vzh(G, n) { const l = G.get(n.d.line), t = trOf(G, l.id); return { d: { text: t.d.zh, who: l.d.who, sec: zhSec(t.d.zh), src: 'device', clip: '' }, deps: [G.dep(t.id, 'text'), ...(G.get('ch:' + l.d.who) ? [G.dep('ch:' + l.d.who, 'voice')] : [])] }; },
   sub(G, n) { const l = G.get(n.d.line), t = trOf(G, l.id), v = byLine(G, 'ven', l.id); return { d: { en: l.d.en, zh: t ? t.d.zh : '', sec: v ? v.d.sec : enSec(l.d.en) }, deps: [G.dep(l.id, 'text'), ...(t ? [G.dep(t.id, 'text')] : []), ...(v ? [G.dep(v.id, 'time')] : [])] }; },
-  panel(G, n) { const sid = n.d.scene, a = byScene(G, 'art', sid), f = frames(G, sid), old = n.d.frames || [];
-    f.forEach((x, i) => { if (old[i]) { if (old[i].zoom) x.zoom = old[i].zoom; if (old[i].sfx) x.sfx = old[i].sfx; } });
-    return { d: { frames: f }, deps: [...(a ? [G.dep(a.id, 'pic')] : []), ...lineIds(G, sid).flatMap(l => { const t = trOf(G, l.id); return [G.dep(l.id, 'text'), ...(t ? [G.dep(t.id, 'text')] : [])]; })] }; },
+  panel(G, n) { const sid = n.d.scene, a = byScene(G, 'art', sid), f = frames(G, sid, n.d.cut), key = x => x.b.length ? x.b[0].line : (x.k || '') + (x.who || ''), old = Object.fromEntries((n.d.frames || []).map(x => [key(x), x]));
+    f.forEach(x => { const o = old[key(x)]; if (o) { if (o.zoom) x.zoom = o.zoom; if (o.sfx) x.sfx = o.sfx; } });
+    return { d: { frames: f }, deps: [...(a ? [G.dep(a.id, 'pic')] : []), ...lineIds(G, sid).flatMap(l => { const t = trOf(G, l.id); return [G.dep(l.id, 'text'), G.dep(l.id, 'look'), ...(t ? [G.dep(t.id, 'text')] : [])]; })] }; },
   clip(G, n) { const sid = n.d.scene, a = byScene(G, 'art', sid), m = byScene(G, 'mus', sid), c = cues(G, sid), last = c[c.length - 1];
     return { d: { cues: c, dur: last ? Math.round((last.at + last.sec + 1) * 10) / 10 : 4 }, deps: [...(a ? [G.dep(a.id, 'pic')] : []), ...c.filter(x => x.sub).map(x => G.dep(x.sub, 'time')), ...(m ? [G.dep(m.id, null)] : [])] }; }
 };
@@ -158,12 +172,12 @@ function fromScript(G, sc, opt) {
   const map = [];
   (sc.scenes || []).forEach((s, i) => {
     const cast = (s.cast || []).map((c, k) => Array.isArray(c) ? { id: c[0], pose: c[1] || 'idle', expr: c[2] || 'happy', x: c[3] != null ? c[3] : 400 + k * 400, flip: !!c[4] } : c).filter(c => G.get('ch:' + c.id));
-    const n = G.put({ type: 'scene', o: i, by, st, d: { title: s.title || 'Scene ' + (i + 1), loc: s.loc || '', bg: s.bg || 'classroom', time: s.time || 'day', action: s.action || '', music: s.music || 'calm', sfx: s.sfx || '', move: s.move || 'pushin', props: s.props || [], fx: s.fx || '', cast, aim: s.aim || '' }, deps: [G.dep(story.id, null)] });
+    const n = G.put({ type: 'scene', o: i, by, st, d: { title: s.title || 'Scene ' + (i + 1), loc: s.loc || '', bg: s.bg || 'classroom', time: s.time || 'day', action: s.action || '', music: s.music || 'calm', sfx: s.sfx || '', move: s.move || 'pushin', props: s.props || [], fx: s.fx || '', cast, aim: s.aim || '', prose: (s.prose || []).map(p => Array.isArray(p) ? { en: p[0], zh: p[1] || '' } : p) }, deps: [G.dep(story.id, null)] });
     const ids = [];
     (s.lines || []).forEach((l, k) => {
       const a = Array.isArray(l) ? { who: l[0], en: l[1], zh: l[2], kind: l[3] } : l;
       const who = a.kind === 'narration' || !G.get('ch:' + a.who) ? '' : a.who, kind = !who ? 'narration' : a.kind || 'speech';
-      const ln = G.put({ type: 'line', o: i * 100 + k, by, st, d: { scene: n.id, who, kind, en: a.en }, deps: [G.dep(n.id, null)] }); ids.push(ln.id);
+      const ln = G.put({ type: 'line', o: i * 100 + k, by, st, d: Object.assign({ scene: n.id, who, kind, en: a.en }, who && a.expr ? { expr: a.expr } : {}, who && a.pose ? { pose: a.pose } : {}), deps: [G.dep(n.id, null)] }); ids.push(ln.id);
       if (a.zh) G.put({ type: 'tr', o: ln.o, by, st, d: { line: ln.id, zh: a.zh, note: '' }, deps: [G.dep(ln.id, 'text')] });
     });
     map.push(ids);
@@ -208,6 +222,7 @@ function nextSteps(G, meta) {
   const st = impact(G); if (st.length) add('stale', st.length === 1 ? 'Update 1 outdated item' : 'Update ' + st.length + ' outdated items', 'Something they were made from has changed.', 'publish', 'stale');
   const std = G.one('std'); if (!std || !std.d.codes.length) add('std', 'Choose learning standards', 'No official standard is linked to this lesson yet.', 'plan', 'tab');
   if (L > c('tr')) add('tr', 'Translate ' + (L - c('tr')) + ' lines into Mandarin', 'These English lines have no Mandarin yet.', 'words', 'translate');
+  const nb = G.all('scene').filter(s => !(s.d.prose || []).length).length; if (nb) add('book', nb === S ? 'Write the story book' : 'Write the missing story book pages', 'Pupils on the first three levels read the lesson as a real story.', 'story', 'book');
   if (!c('word') || !c('gram')) add('lang', 'Add vocabulary and grammar', 'Pupils need the key words and one grammar point.', 'words', 'language');
   if (c('q') < 4) add('q', 'Create comprehension questions', c('q') ? 'Only ' + c('q') + ' so far. Four or more fills the challenge slot.' : 'There are none yet.', 'quiz', 'questions');
   const miss = []; if (c('art') < S) miss.push('pictures'); if (c('ven') < L) miss.push('voices'); if (c('panel') < S) miss.push('comic'); if (c('clip') < S) miss.push('animation');
@@ -237,6 +252,7 @@ function quality(G, meta, refs) {
   long.length ? long.slice(0, 5).forEach(l => add('English', 'warn', 'Long sentence for Form ' + meta.form + ': "' + l.d.en.slice(0, 70) + (l.d.en.length > 70 ? '…' : '') + '"', 'Split it. This studio suggests up to ' + F.max + ' words a sentence.', 'words', l.id)) : lines.length && add('English', 'pass', 'Sentence length suits Form ' + meta.form + '.');
   const punct = lines.filter(l => !/[.!?…"'”’]$/.test(l.d.en.trim())); punct.slice(0, 4).forEach(l => add('English', 'warn', 'No end punctuation: "' + l.d.en.slice(0, 50) + '"', 'Add a full stop, question mark or exclamation mark.', 'words', l.id));
   const all = lines.map(l => l.d.en).join(' '), off = W.filter(w => !hasWord(all, w.d.w)); if (off.length) add('English', 'warn', 'Not used in the story: ' + off.map(w => w.d.w).join(', '), 'Use the word in a line, or remove it.', 'words', off[0].id); else if (W.length) add('English', 'pass', 'Every vocabulary word appears in the story.');
+  const PG = S.flatMap(s => (s.d.prose || []).map(p => [s, p])), noP = S.filter(s => !(s.d.prose || []).length); if (noP.length) add('Story book', 'review', noP.length === S.length ? 'There is no story book text. The first levels will show the dialogue only.' : noP.length + ' scenes have no story book text.', 'Press Write the story book in Story.', 'story'); else if (S.length) { const hard = PG.filter(([, p]) => p.en.split(/[.!?…]+/).some(x => x.trim().split(/\s+/).length > F.max + 6)), noz = PG.filter(([, p]) => !/[\u4e00-\u9fff]/.test(p.zh || '')); if (noz.length) add('Story book', 'fail', noz.length + ' paragraphs have no Mandarin.', 'Add it in Story.', 'story'); if (hard.length) add('Story book', 'warn', hard.length + ' paragraphs have a very long sentence for Form ' + meta.form + '.', 'Split it in Story.', 'story'); if (!noz.length && !hard.length) add('Story book', 'pass', PG.reduce((a, [, p]) => a + p.en.split(/\s+/).length, 0) + ' English words, with Mandarin for every paragraph.'); }
   if (!W.length) add('English', 'review', 'There is no vocabulary list.', 'Add key words in Words.', 'words');
   if (meta.lang && meta.lang.hash === langHash(G)) { meta.lang.issues.length ? meta.lang.issues.forEach(i => add('English and Mandarin', i.lvl === 'fail' ? 'review' : 'warn', i.msg, i.fix, 'words', i.id)) : add('English and Mandarin', 'pass', 'The AI read every line for grammar, natural dialogue and translation and found nothing to fix.'); }
   else add('English and Mandarin', 'review', 'Grammar, natural dialogue and translation meaning have not been read since the last change.', 'Press Check the language, or read every line yourself.', 'words');
@@ -263,15 +279,17 @@ function quality(G, meta, refs) {
   const un = Object.values(G.n).filter(n => n.st !== 'approved'); if (un.length) add('Approval', 'review', un.length + ' items are not approved.', 'Review them, then approve.', 'publish'); else add('Approval', 'pass', 'You approved every item.');
   return R;
 }
-const langHash = G => hash(G.all('line').map(l => [l.d.en, (trOf(G, l.id) || { d: {} }).d.zh]));
+const langHash = G => { const P = G.all('scene').flatMap(s => s.d.prose || []); return hash(G.all('line').map(l => [l.d.en, (trOf(G, l.id) || { d: {} }).d.zh]).concat(P.map(p => [p.en, p.zh]))); };
 
 /* ---- what pupils receive: a clean copy, with no notes, prompts, history or settings ---- */
 function pack(G, meta, chars) {
   const cast = {}; const S = G.all('scene').map(s => { const a = byScene(G, 'art', s.id), c = byScene(G, 'clip', s.id), m = byScene(G, 'mus', s.id), p = byScene(G, 'panel', s.id); const A = a ? a.d : s.d; A.cast.forEach(x => { const k = chars['ch:' + x.id]; if (k) cast[x.id] = { name: k.d.name, zh: k.d.zh, look: k.d.look, voice: k.d.voice }; });
-    return { title: s.d.title, action: s.d.move === 'shake', art: { bg: A.bg, time: A.time, cast: A.cast, props: A.props || [], fx: A.fx || '', img: A.img || '' }, move: c ? c.d.move : 'pushin', trans: c ? c.d.trans : 'fade', music: m ? m.d.track : 'calm', vol: m ? m.d.vol : .35, sfx: m ? m.d.sfx : '',
-      frames: p ? p.d.frames.map(f => ({ zoom: f.zoom || 0, sfx: f.sfx || '', b: f.b.map(b => ({ who: b.who, kind: b.kind, en: b.en, zh: b.zh })) })) : [],
+    const at = id => A.cast.find(c => c.id === id);
+    return { title: s.d.title, prose: (s.d.prose || []).filter(p => p.en).map(p => ({ en: p.en, zh: p.zh || '' })), action: s.d.move === 'shake', art: { bg: A.bg, time: A.time, cast: A.cast, props: A.props || [], fx: A.fx || '', img: A.img || '' }, move: c ? c.d.move : 'pushin', trans: c ? c.d.trans : 'fade', music: m ? m.d.track : 'calm', vol: m ? m.d.vol : .35, sfx: m ? m.d.sfx : '',
+      frames: p ? p.d.frames.map(f => Object.assign({ zoom: f.zoom || 0, sfx: f.sfx || '' }, f.k ? { k: f.k, who: f.who || '', cap: f.cap || '', ex: f.ex || {}, po: f.po || {} } : {}, { b: f.b.map(b => ({ who: b.who, kind: b.kind, en: b.en, zh: b.zh })) })) : [],
       lines: lineIds(G, s.id).map(l => { const u = byLine(G, 'sub', l.id), e = byLine(G, 'ven', l.id), z = byLine(G, 'vzh', l.id); if (l.d.who && !cast[l.d.who]) { const k = chars['ch:' + l.d.who]; if (k) cast[l.d.who] = { name: k.d.name, zh: k.d.zh, look: k.d.look, voice: k.d.voice }; }
-        return { who: l.d.who, kind: l.d.kind, en: u ? u.d.en : l.d.en, zh: u ? u.d.zh : '', sec: u ? u.d.sec : enSec(l.d.en), cen: e && e.d.src === 'recorded' ? e.d.clip : '', czh: z && z.d.src === 'recorded' ? z.d.clip : '' }; }) }; });
+        const F = at(l.d.who) ? feel(l.d, at(l.d.who)) : {};
+        return { who: l.d.who, kind: l.d.kind, expr: F.expr || '', pose: F.pose || '', en: u ? u.d.en : l.d.en, zh: u ? u.d.zh : '', sec: u ? u.d.sec : enSec(l.d.en), cen: e && e.d.src === 'recorded' ? e.d.clip : '', czh: z && z.d.src === 'recorded' ? z.d.clip : '' }; }) }; });
   const st = G.one('story'); return { v: 1, title: st ? st.d.title : meta.title, titleZh: st ? st.d.titleZh : '', form: meta.form, week: meta.week, battle: !!(meta.battle), script: meta.script || 'hans', cast, scenes: S,
     words: G.all('word').map(w => clone(w.d)), grammar: G.all('gram').map(w => clone(w.d)), qs: G.all('q').map(q => ({ kind: q.d.kind, q: q.d.q, zh: q.d.zh, opts: q.d.opts, ans: q.d.ans, why: q.d.why })) };
 }
@@ -282,10 +300,10 @@ function subtitles(pk, lang, fmt) {
 const TITLE = 3;
 /* The reward ladder: one lesson, six ways to show it. A class climbs with discipline points and can drop back. */
 const LEVELS = [
-  { n: 1, name: 'Storyboard', zh: '故事板', need: 0, text: 'Scene cards with the dialogue in both languages. The teacher reads and pupils act.' },
-  { n: 2, name: 'Storyboard with pictures', zh: '配图故事板', need: 20, text: 'The same cards with a small picture for each scene.' },
-  { n: 3, name: 'Audio story', zh: '有声故事', need: 45, text: 'Every line can be heard, with the words lighting up.' },
-  { n: 4, name: 'Comic', zh: '漫画', need: 75, text: 'Full comic pages with speech bubbles.' },
+  { n: 1, name: 'Story book', zh: '故事书', need: 0, text: 'The whole story in rich sentences, in both languages, with the dialogue to act out.' },
+  { n: 2, name: 'Picture story book', zh: '图画故事书', need: 20, text: 'The same story book, with pictures on every page.' },
+  { n: 3, name: 'Audio story', zh: '有声故事', need: 45, text: 'The story is read aloud, and every line can be heard.' },
+  { n: 4, name: 'Comic', zh: '漫画', need: 75, text: 'Full comic pages with close-ups, reactions and speech bubbles.' },
   { n: 5, name: 'Animated comic', zh: '动态漫画', need: 110, text: 'Panels move, bubbles appear in time and characters speak.' },
   { n: 6, name: 'Animation video', zh: '动画片', need: 150, text: 'The full film with camera moves, fights and music.' }];
 const levelFor = (pts, needs) => { let l = 1; LEVELS.forEach((x, i) => { if (pts >= (needs && needs[i] != null ? needs[i] : x.need)) l = x.n; }); return l; };
@@ -294,5 +312,5 @@ function award(cls, pts, why, needs) { // returns {cls, from, to}; points never 
   return { from, to, cls: Object.assign({}, cls, { points: p, level: to, log: [{ at: Date.now(), pts, why: why || '', p, from, to }].concat(cls.log || []).slice(0, 200) }) };
 }
 const stepLevel = (cls, dir, needs) => { const cur = levelFor(cls.points || 0, needs), t = Math.max(1, Math.min(6, cur + dir)), N = i => needs && needs[i] != null ? needs[i] : LEVELS[i].need; return N(t - 1) - (cls.points || 0); };
-BQ.core = { clone, hash, uid, TYPES, partHash, hasWord, Graph, MAKE, AUTO, enSec, zhSec, frames, cues, refresh, impact, sync, complete, fromScript, addWords, addGram, addQs, STAGES, stageStatus, contentHash, nextSteps, PLAN, quality, langHash, pack, subtitles, TITLE, LEVELS, levelFor, award, stepLevel, lineIds, trOf, byLine, byScene };
+BQ.core = { clone, hash, uid, TYPES, partHash, hasWord, Graph, MAKE, AUTO, enSec, zhSec, frames, feel, comicPages, cues, refresh, impact, sync, complete, fromScript, addWords, addGram, addQs, STAGES, stageStatus, contentHash, nextSteps, PLAN, quality, langHash, pack, subtitles, TITLE, LEVELS, levelFor, award, stepLevel, lineIds, trOf, byLine, byScene };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

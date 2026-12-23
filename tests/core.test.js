@@ -47,3 +47,13 @@ test('a class climbs the ladder with points and can drop back, but never below l
   let c = { name: '2 Amanah', points: 0 }; let r = K.award(c, 45, 'Quiet entry'); A.equal(r.from, 1); A.equal(r.to, 3); c = r.cls;
   r = K.award(c, K.stepLevel(c, -1), 'Noise after two warnings'); A.equal(r.to, 2); c = r.cls; r = K.award(c, -500, ''); A.equal(r.to, 1); A.equal(r.cls.points, 0); A.equal(r.cls.log.length, 3);
   r = K.award(c, K.stepLevel(c, 1), 'Teacher unlock'); A.equal(r.to, 3); A.equal(K.stepLevel({ points: 0 }, -1), 0); A.equal(K.levelFor(999), 6); });
+
+test('comic frames: automatic gives more views than short, every line appears once, and the pages use every frame', () => {
+  for (const f of [1, 2, '2b', 3, 4, 5]) { const { G, ch } = make(f), n = c => G.all('scene').map(s => K.frames(G, s.id, c)), [a, b, c] = ['short', '', 'long'].map(n), sum = L => L.reduce((t, x) => t + x.length, 0); A.ok(sum(a) < sum(b) && sum(b) <= sum(c), f + ': ' + [a, b, c].map(sum)); b.forEach(s => { const t = s.flatMap(x => x.b); A.equal(new Set(t).size, t.length); });
+    const F = K.pack(G, { form: parseInt(f) }, ch).scenes.flatMap(s => s.frames), P = K.comicPages(F); A.deepEqual(P.flat(2), F.map((_, i) => i)); A.ok(P.every(p => p.length <= 3 && p.every(r => r.length <= 2))); }
+});
+test('a story book is stored with its scene, reaches the class copy, and does not make the pictures old', () => {
+  const { G, ch } = make(2), p = K.pack(G, { form: 2 }, ch); A.ok(p.scenes.every(s => s.prose.length === 3 && s.prose.every(x => x.en.length > 100 && x.zh.length > 40))); const s = G.all('scene')[0]; G.edit(s.id, { prose: [{ en: 'New page.', zh: '新的一页。' }] }); K.sync(G); A.deepEqual(K.impact(G), []);
+});
+test('faces follow the words, and a set face wins', () => { A.equal(K.feel({ en: 'I am so sorry.', kind: 'speech' }, 'happy').expr, 'sad'); A.equal(K.feel({ en: 'I am so sorry.', expr: 'laugh', kind: 'speech' }, 'happy').expr, 'laugh'); });
+test('a paid clip is priced before it is made and stops at the budget', () => { require('../js/ai.js'); const I = BQ.ai; A.equal(I.filmCost(10, '720p'), .7); A.equal(I.filmCost(10, '4k'), 0); A.equal(I.filmCost(60, '720p'), 0); A.ok(I.filmGate({}, {}, .7).ok); A.ok(!I.filmGate({}, { film: 4.5 }, .7).ok); A.ok(!I.filmGate({ limits: { film: 0 } }, {}, .1).ok); });

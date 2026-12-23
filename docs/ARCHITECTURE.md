@@ -31,6 +31,7 @@ One table: `docs(path TEXT PRIMARY KEY, coll TEXT, data TEXT, rev INTEGER, at IN
 | `decks/<lesson>` | Slides: `deck` (approved), `draft`, `old` |
 | `classes/<id>` | Name, form, points, log, classroom code |
 | `characters`, `resources`, `texts`, `images`, `audio` | Characters, references and uploads |
+| `films/<id>` | Paid clips: price, state, released or not. The video itself is in the table `films`, in pieces |
 | `usage/<month>`, `settings/studio`, `log` | Request counts, limits and level points, activity |
 | `meta/*` | Encrypted AI key, sign-in attempts, classroom codes. The browser API cannot read these |
 
@@ -45,8 +46,9 @@ All need the teacher's cookie unless marked. Changes must come from the same sit
 | `POST /api/award {id, pts, why}`, `/api/step {id, dir}`, `/api/needs {needs}` | Points and levels |
 | `POST /api/now {id, kind, item}`, `/api/code {id}` | Choose what the class screen shows. Replace the classroom link |
 | `POST /api/ai`, `/api/provider`, `/api/models` | AI requests. The key goes in and never comes out |
+| `POST /api/film`, `/api/film/set`, `GET, PUT /api/film/<id>/<n>`, `GET /api/film/<id>/raw` | Paid clips (Gemini Omni). The caller must send the agreed price, and the monthly US dollar budget is checked first. Prices are in `js/ai.js` (`FILM`) |
 | `POST /api/claude` | Create or remove the private Claude address |
-| `GET /api/pupil/<code>` and `/items`, `/lesson/<id>`, `/slides/<id>` | **No sign-in.** Read only, one class, approved work only, teacher notes removed |
+| `GET /api/pupil/<code>` and `/items`, `/lesson/<id>`, `/slides/<id>`, `/film/<id>/<n>` (level 6, released clips) | **No sign-in.** Read only, one class, approved work only, teacher notes removed |
 | `/mcp/<token>` | Claude: classes, points, lesson list, slide drafts, themes. Characters, stories and line changes go to `proposals`, which the teacher accepts on Home. It cannot approve, publish, delete or read the AI key |
 
 ## Safety
@@ -55,3 +57,9 @@ All need the teacher's cookie unless marked. Changes must come from the same sit
 - Limits are checked on the server before each request is sent, and a failed request still counts.
 - AI answers are cut down to known places, poses, codes and shapes. A curriculum code that is not in the official list is removed.
 - Points belong to whole classes. No pupil names are stored.
+
+## Story book, comic frames and movement
+
+- Each scene keeps `prose`, a list of `{en, zh}` paragraphs. Levels 1 to 3 show it as a book; without prose they show the dialogue cards. `K.quality` checks its length and Mandarin.
+- `K.frames(G, scene, cut)` chooses comic frames: `short`, automatic, or `long`. `k` is the camera: `wide`, `two`, `solo`, `close`, `react` or `act`. `K.comicPages` lays them out for the screen and the PDF.
+- A head is drawn in three layers (`.hb` back hair, `.ft` face, `.hf` front hair) inside `.rig`. `life()` in `js/player.js` turns, nods and blinks it, and `shape()` picks the mouth from the letter that `BQ.sound.pos()` says is being spoken.

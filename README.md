@@ -14,7 +14,7 @@ A bilingual (English and Mandarin) lesson studio for Malaysian Forms 1 to 5. One
 2. In the Cloudflare dashboard open **Workers & Pages**, choose **Create application**, connect GitHub, pick this repository, keep the name `studio-english-practical`, and press **Save and Deploy**. The database is made for you.
 3. Open the new Worker, then **Settings**, then **Variables and Secrets**. Add a **Secret** named `TEACHER_PASSWORD` with at least 10 characters.
 4. Open the Worker's address and sign in.
-5. In **Usage and limits**, press **Add my key** and paste your Gemini key from <https://aistudio.google.com/apikey>. Set a budget with Google too.
+5. In **Usage and limits**, press **Add my key** and paste your Gemini key from <https://aistudio.google.com/apikey>. Set a budget with Google too. Text costs very little. Video clips (Animation tab) are the only expensive part: the price is shown before each one, and the studio stops at US$5 a month until you change it.
 6. In **Classes and points**, press **Add one class for each form**. Open each classroom link on the classroom screen, and open `/points` on your phone.
 
 Later pushes to `main` deploy by themselves. If Cloudflare says the project is disconnected from Git, open **Settings**, **Builds**, **Manage**, add this repository to the list, and press **Save**. Changing `TEACHER_PASSWORD` signs everyone out, and you must paste the AI key again, because the key is locked with the password.
