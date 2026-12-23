@@ -66,3 +66,12 @@ test('the animation video is made only when the teacher asks', () => {
   const ch = chars(), G = new K.Graph({}, id => ch[id]); K.fromScript(G, SAMPLES[2], { by: 'ai' }); G.put({ type: 'plan', d: { steps: K.PLAN } }); K.complete(G); K.sync(G); K.complete(G); A.equal(G.all('clip').length, 0); A.equal(K.pack(G, { form: 2 }, ch).film, false); A.ok(!K.nextSteps(G, { form: 2 }).some(s => s.id === 'media')); A.deepEqual(K.quality(G, { form: 2, ok: true }, []).filter(x => x.lvl === 'fail'), []);
   K.complete(G, ['clip']); A.equal(G.all('clip').length, 6); A.equal(K.pack(G, { form: 2 }, ch).film, true);
 });
+
+test('prompts carry the facts that pictures already show, and Malaysian usage', () => {
+  require('../js/sound.js'); require('../js/ai.js'); const I = BQ.ai;
+  const chars = Object.fromEntries(BQ.CAST.map(c => [c.id, c])), t = I.P.script({ form: 1, scenes: 6, script: 'hans', school: 'S', schoolZh: '学', about: '' }, { chars });
+  A.match(t, /ethan: Ethan Jugah, in Mandarin 伊森 \(The artist, Form 5, 17 years old, male, swept hair, no glasses\)/); A.match(t, /in Mandarin 加百列神父/);
+  for (const p of [t, I.P.prose('x', 1, 'hans', '', chars), I.P.translate([], 'hans', 1, chars), I.P.adapt('x', 1, 2, 'hans', chars), I.P.check([], 1, chars), I.P.next('x', 1, chars)]) { A.ok(p.includes('加百列神父') && p.includes('空白人') && p.includes('探索局')); A.ok(!/undefined|NaN/.test(p), p.match(/.{30}(undefined|NaN).{20}/)); }
+  for (const p of [t, I.P.prose('x', 1, 'hans', '', chars), I.P.adapt('x', 1, 2, 'hans', chars), I.P.check([], 1, chars)]) { A.match(p, /中一, 中二/); A.match(p, /British spelling/); }
+  A.equal(I.zhForm('我是初一的学生,他读初中一年级,她是初三学生。大年初一快乐。初一年级'), '我是中一的学生,他读中一,她是中三学生。大年初一快乐。中一'); A.equal(I.zhForm('高中一年级'), '中四');
+});
