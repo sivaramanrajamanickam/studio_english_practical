@@ -48,6 +48,8 @@ const lost = G => G.all('scene').flatMap((s, i) => K.lineIds(G, s.id).map((x, j)
 /* The length of the story book. bad is empty when it is long enough, and only a new count can clear it. */
 /* A note about the studio's own names for things, such as q2 or agent_aiman, says nothing about the lesson */
 const inner = t => /\w_\w|\bids?\b|\bq\d\b|\b[sp]\d+\.[lp]?\d|\bcharacter code|\bpersonas?\b/i.test(String(t || ''));
+/* The new title goes into the story itself, because the lesson takes its title from there */
+const rename = (G, t, zh) => { const s = G.one('story'); if (s && s.st !== 'approved') { G.edit(s.id, { title: t, titleZh: zh }, { by: 'ai' }); settle(G); } };
 const wordsIn = P => (P || []).reduce((b, p) => b + words(p.en), 0);
 function length(G, l) { const n = G.all('scene').reduce((a, s) => a + wordsIn(s.d.prose), 0), need = Math.round(I.BOOK[l.form][0] * 6 * .9); return { n, need, bad: n < need ? `The story book has ${n} words in all, and Form ${l.form} needs at least ${need}.` : '' }; }
 /* The scenes that may be written longer. What the teacher changed or approved is left out. */
@@ -135,5 +137,5 @@ function applyDeck(id, deck, o, opts) {
 }
 /* Tasks that this round wrote count: Gemini judged the lesson as it was before them */
 function credit(v, done) { v.std.forEach(s => { if (done.has(s.c)) Object.assign(s, { ok: 'yes', why: 'A task was added.' }); }); const keep = t => ![...done].some(c => t.startsWith('Standard ' + c)); v.notes = v.notes.filter(keep); v.weak = v.weak.filter(keep); return v; }
-BQ.review = { inner, length, thin, applyLonger, level, speakers, lost, rich, morePanels, touched, PLOT, credit, same, tidyCast, panelFaults, comicFaults, pictures, split, settle, storyPrompt, deckPrompt, verdict, applyStory, applyDeck };
+BQ.review = { rename, inner, length, thin, applyLonger, level, speakers, lost, rich, morePanels, touched, PLOT, credit, same, tidyCast, panelFaults, comicFaults, pictures, split, settle, storyPrompt, deckPrompt, verdict, applyStory, applyDeck };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

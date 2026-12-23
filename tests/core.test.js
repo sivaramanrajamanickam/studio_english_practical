@@ -169,3 +169,10 @@ test('the invented school is no fault, and the order of events and catchphrases 
   A.ok(V.inner('Speaker name should match agent persona in base scenes')); A.ok(!BQ.auto.useful('Never allow pupils to claim they study in a fictional school'));
   const p = V.storyPrompt(G, { id: 'x', form: 1, t: 'Articles', u: '', sp: [] }, [], ch, [], 'T'); ['order', 'catch'].forEach(id => A.ok(I.rule(id) && p.includes(I.rule(id)))); A.match(p, /invented on purpose/);
 });
+
+test('a renamed story keeps its new title, and late slides join the row of their story', () => {
+  const V = BQ.review, ch = Object.fromEntries(BQ.CAST.map(c => [c.id, c])), G = new K.Graph({}, id => ch[id]); K.fromScript(G, { title: 'Old', titleZh: '旧', scenes: [{ title: 'A', cast: [], prose: [], lines: [{ who: '', en: 'It rained.', zh: '下雨了。' }] }] }, { by: 'ai' }); K.complete(G);
+  V.rename(G, 'Pages in the Rain', '雨中的日记'); A.equal(G.one('story').d.title, 'Pages in the Rain'); A.equal(G.one('story').d.titleZh, '雨中的日记'); A.deepEqual(K.impact(G), []);
+  const a = { id: 'L1001', pid: 'p', rm: .5, notes: ['x'], fail: 'incomplete' }, b = { id: 'L1002', pid: 'q', deck: 1, rm: 1, notes: [] }, L = BQ.auto.logged([b, a], { id: 'L1001', deck: 1, rm: .3, at: 9, notes: ['y'] });
+  A.equal(L.length, 2); A.equal(L[0].pid, 'p'); A.equal(L[0].late, 1); A.equal(L[0].rm, .8); A.equal(L[0].fail, ''); A.equal(BQ.auto.logged([b], { id: 'L1002', deck: 1, rm: .1, at: 9, notes: [] }).length, 2);
+});
