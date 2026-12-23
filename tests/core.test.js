@@ -89,3 +89,11 @@ test('comics are measured, and bad pictures and bubbles are put right', () => {
   const G = build(s), n = G.all('line').length; A.ok(V.comicFaults(G, ch).length); const r = V.pictures(G, ch); A.deepEqual(r.left, []); A.ok(G.all('line').length > n); A.deepEqual(K.impact(G), []); G.all('line').forEach(l => A.ok(K.trOf(G, l.id)));
   const c = V.tidyCast([{ id: 'a', x: 800, flip: true }, { id: 'b', x: 820 }], ['a', 'b', 'c']); A.deepEqual(c.map(x => x.x), [400, 800, 1200]); A.equal(c[0].flip, false); A.equal(c[2].flip, true);
 });
+test('Gemini gets the unit, and its spelling and class names are put right', () => {
+  require('../js/units.js'); const l = BQ.auto.order().find(l => l.form === 1 && /^Unit 4/.test(l.u)), n = BQ.unitNote(l); A.match(n, /budget/); A.ok(n.includes(l.t)); BQ.auto.order().forEach(l => A.ok(BQ.unitNote(l).length < 1500)); [1, 2, 3].forEach(f => BQ.auto.order().filter(l => l.form === f).map(l => (/^Unit (\d+)/.exec(l.u) || [])[1]).filter(Boolean).forEach(u => A.ok(BQ.UNITS[f][u], f + ' ' + u)));
+  const s = BQ.ai.str; A.equal(s('He organizes a catalog in the Center and recognized his favorite color.'), 'He organises a catalogue in the Centre and recognised his favourite colour.'); A.equal(s('What size is the prize?'), 'What size is the prize?'); A.equal(s('五安曼班和中一Amanah班'), '中五诚信班和中一诚信班'); A.equal(s('5 Amanah'), '5 Amanah');
+});
+test('a repair can replace a question and add a task for a standard', () => {
+  const { G } = make(2), V = BQ.review, q = G.all('q')[0], N = G.all('q').length, std = BQ.CUR[2].std.filter(s => !s.none).map(s => s.c), c = std.find(x => x[0] === '2'), w = { kind: 'open', q: 'Work with a partner. Ask about the notice.', zh: '两人一组，问一问告示。', opts: ['It says that the hall is closed.'], skill: 'Speaking', std: c };
+  const r = V.applyStory(G, { questions: [{ id: 'q0', msg: 'wrong skill', new: w }], add: [Object.assign({}, w, { q: 'Tell your partner about the notice.' })] }, 2, [c]); A.equal(r.n, 2); A.deepEqual(r.left, []); A.equal(G.get(q.id).d.skill, 'Speaking'); A.equal(G.all('q').length, N + 1);
+});

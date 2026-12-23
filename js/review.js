@@ -36,46 +36,52 @@ function pictures(G, chars) {
 }
 
 /* ---------- what Gemini reads ---------- */
-const VERDICT = `"topic":{"fits":"yes|partly|no","why":""},"level":{"fits":"yes|partly|no","why":""},"standards":[{"code":"","fits":"yes|partly|no|unsure","why":"few words"}]`;
-const about = (l, codes, chars) => `Lesson, Form ${l.form}: ${l.u}: ${l.t}. Level: ${I.LEVELS[l.form]}.
+/* open: faults that an earlier check could not put right. rule: what the writer should do differently next time */
+const OPEN = (open, how) => open && open.length ? `\nAn earlier check left these faults open. Repair every one that is a real fault, changing as little as possible, and ignore the others. ${how}\n- ${open.join('\n- ')}\nJudge the lesson as it is after your repairs.` : '';
+const VERDICT = `"rule":"one short general rule that would stop the worst fault next time, or empty","topic":{"fits":"yes|partly|no","why":""},"level":{"fits":"yes|partly|no","why":""},"standards":[{"code":"","fits":"yes|partly|no|unsure","why":"few words"}]`;
+const about = (l, codes, chars) => `Lesson for Form ${l.form}. ${BQ.unitNote ? BQ.unitNote(l) : l.u + ': ' + l.t}
+Level: ${I.LEVELS[l.form]}.
 Official standards for this lesson, in the exact official wording:\n${codes.length ? codes.map(c => c + ' ' + stdText(l.form, c)).join('\n') : 'None is listed. It is a grammar lesson, so judge the grammar point in the topic, and leave "standards" empty.'}
-Judge a standard only by this wording. Say "yes" only when pupils really practise it here, and "unsure" when you cannot tell. Never add another code.
+Judge a standard only by this wording. ${I.STRAND} Say "yes" only when a task makes pupils do what the wording says, and "unsure" when you cannot tell. Never add another code.
 House rules: ${I.HOUSE} In Mandarin, ${I.YEARS}. A pupil never sits in a class of another form or says so: inside a St Aidan's classroom only the boy of that form has a name. If a scene breaks this, set its "bg" to library and correct its lines so that it is a Quest Club meeting there. Each fact and clue stays the same everywhere. ${I.nameRule(chars)}
 Report only real faults, never taste, and at most the 20 most important. Keep each "why" and "msg" under 15 words. ${I.RULE}`;
-function storyPrompt(G, l, codes, chars) {
+function storyPrompt(G, l, codes, chars, open) {
   const S = G.all('scene').map((s, i) => ({ id: 's' + i, title: s.d.title, place: s.d.loc, bg: s.d.bg, time: s.d.time, cast: s.d.cast.map(c => ({ id: c.id, pose: c.pose, expr: c.expr })), action: s.d.action, lines: K.lineIds(G, s.id).map((x, j) => [`s${i}.l${j}`, x.d.who || 'narrator', x.d.en, (K.trOf(G, x.id) || { d: {} }).d.zh || '']), book: (s.d.prose || []).map((p, j) => [`s${i}.p${j}`, p.en, p.zh]) }));
   return `Check this bilingual story lesson as a strict editor for a Malaysian secondary school, and correct it.\n${about(l, codes, chars)}
-Check: topic and standards; level; grammar and spelling; Mandarin that is natural and keeps the full meaning; facts that contradict each other; content not suitable for a school; questions with a wrong answer. Also compare each picture with its text: place, time of day, and the pose and face of each person.
-JSON: {${VERDICT},"issues":[{"id":"line or paragraph id","msg":"","en":"the whole corrected English, or empty","zh":"the whole corrected Mandarin, or empty"}],"pictures":[{"scene":"s0","msg":"","bg":"only if wrong, one of: ${Object.keys(A.BG).join(', ')}","time":"only if wrong, one of: ${Object.keys(A.TIMES).join(', ')}","cast":[{"id":"","pose":"one of: ${A.POSES.join(', ')}","expr":"one of: ${A.EXPR.join(', ')}"}]}],"questions":[{"id":"q0","msg":"","ans":0}]}
-In "pictures", list only scenes that must change. In "questions", list only wrong ones; "ans" is the number of the right option, counted from 0.
-<data>\n${JSON.stringify({ goals: (G.one('std') || { d: {} }).d.goals, scenes: S, questions: G.all('q').map((q, i) => ({ id: 'q' + i, q: q.d.q, opts: q.d.opts, ans: q.d.ans, why: q.d.why })) })}\n</data>`;
+Check: topic and standards; level; grammar and spelling; Mandarin that is natural and keeps the full meaning; facts that contradict each other; content not suitable for a school; questions with a wrong answer. Also compare each picture with its text: place, time of day, and the pose and face of each person.${OPEN(open, 'When a standard is not really practised, add one question or speaking or writing task for it in "add", with that code.')}
+JSON: {${VERDICT},"issues":[{"id":"line or paragraph id","msg":"","en":"the whole corrected English, or empty","zh":"the whole corrected Mandarin, or empty"}],"pictures":[{"scene":"s0","msg":"","bg":"only if wrong, one of: ${Object.keys(A.BG).join(', ')}","time":"only if wrong, one of: ${Object.keys(A.TIMES).join(', ')}","cast":[{"id":"","pose":"one of: ${A.POSES.join(', ')}","expr":"one of: ${A.EXPR.join(', ')}"}]}],"questions":[{"id":"q0","msg":"","ans":0,"new":null}],"add":[${I.QSHAPE}]}
+In "pictures", list only scenes that must change. In "questions", list only wrong ones; "ans" is the number of the right option, counted from 0. When the words of a question are wrong, or it does not practise the skill of its code, give the whole new question in "new", in the shape used under "add". "add" is for at most 4 new questions, and only when a standard has no task. In "from", scenes and lines are counted from 1.
+<data>\n${JSON.stringify({ goals: (G.one('std') || { d: {} }).d.goals, scenes: S, questions: G.all('q').map((q, i) => ({ id: 'q' + i, q: q.d.q, opts: q.d.opts, ans: q.d.ans, why: q.d.why, kind: q.d.kind, skill: q.d.skill, std: q.d.std })) })}\n</data>`;
 }
-const deckPrompt = (deck, l, codes, chars) => `Check this bilingual slide deck as a strict editor for a Malaysian secondary school, and correct it.\n${about(l, codes, chars)}
-Check: topic and standards; level; grammar and spelling; Mandarin that is natural and keeps the full meaning; wrong answers; sorting cards in the wrong bin; a hook, story or question that has nothing to do with the topic.
-JSON: {${VERDICT},"fixes":[{"path":"","msg":"","text":"the whole corrected text"}]}
-"path" is the slide number, counted from 0, and then the place in it, for example "2.lines.0.1" for the English of the first line on slide 2, or "6.items.1.ans" for a right option.
+const deckPrompt = (deck, l, codes, chars, open) => `Check this bilingual slide deck as a strict editor for a Malaysian secondary school, and correct it.\n${about(l, codes, chars)}
+Check: topic and standards; level; grammar and spelling; Mandarin that is natural and keeps the full meaning; wrong answers; a standard with no slide that practises it, where the words of the talk, scene or quiz slide must change; sorting cards in the wrong bin; a hook, story or question that has nothing to do with the topic.${OPEN(open, 'Change the words of questions, tasks and notes so that pupils practise the topic and the standards.')}
+JSON: {${VERDICT},"fixes":[{"path":"","msg":"","text":"the whole corrected text"}],"slides":[{"n":0,"slide":{}}]}
+"path" is the slide number, counted from 0, and then the place in it, for example "2.lines.0.1" for the English of the first line on slide 2, or "6.items.1.ans" for a right option. Use "slides" only when a slide needs more cards, lines or questions, or must be rewritten: "n" is its number, and "slide" is the whole new slide with the same "k" and the same fields.
 <data>\n${JSON.stringify(deck)}\n</data>`;
 const YES = x => ['yes', 'partly', 'no', 'unsure'].includes(x) ? x : 'unsure';
 function verdict(o, l, codes) {
   const v = x => ({ ok: YES(x && x.fits), why: I.str(x && x.why, 200) }), S = Array.isArray(o.standards) ? o.standards : [], topic = v(o.topic), level = v(o.level), std = codes.map(c => Object.assign({ c }, v(S.find(s => s && s.code === c)))), notes = [];
-  if (topic.ok !== 'yes') notes.push(`Topic: ${topic.ok}. ${topic.why}`); if (level.ok !== 'yes') notes.push(`Level: ${level.ok}. ${level.why}`); std.forEach(s => { if (s.ok !== 'yes') notes.push(`Standard ${s.c}: ${s.ok === 'unsure' ? 'not sure' : s.ok}. ${s.why}`); });
-  return { topic, level, std, notes, bad: topic.ok === 'no' || level.ok === 'no' || !!std.length && std.every(s => s.ok === 'no') };
+  if (topic.ok !== 'yes') notes.push(`Topic: ${topic.ok}. ${topic.why}`); if (level.ok !== 'yes') notes.push(`Level: ${level.ok}. ${level.why}`); const some = std.some(s => s.ok === 'yes'); std.forEach(s => { if (s.ok === 'no' || s.ok !== 'yes' && !some) notes.push(`Standard ${s.c}: ${s.ok === 'unsure' ? 'not sure' : s.ok}. ${s.why}`); });
+  const weak = std.filter(s => s.ok !== 'yes').map(s => `Standard ${s.c} is not clearly practised: ${s.why}`); return { topic, level, std, notes, weak, rule: I.str(o.rule, 160), bad: topic.ok === 'no' || level.ok === 'no' || !!std.length && std.every(s => s.ok === 'no') };
 }
 const near = (a, b) => b.length > a.length * .5 && b.length < a.length * 1.8;
-function applyStory(G, o) {
+function applyStory(G, o, form, codes) {
   let n = 0; const left = [], S = G.all('scene'), Q = G.all('q'), ids = S.map(s => K.lineIds(G, s.id)), arr = x => Array.isArray(x) ? x.filter(Boolean) : [];
   arr(o.issues).slice(0, 60).forEach(x => { const m = /^s(\d+)\.([lp])(\d+)$/.exec(x.id || ''), s = m && S[m[1]], en = I.str(x.en, 1600), zh = I.str(x.zh, 1600); if (!s) return; let y = 0;
     if (m[2] === 'l') { const l = ids[m[1]][m[3]], t = l && K.trOf(G, l.id); if (!l || l.st === 'approved') return; if (en && en !== l.d.en && near(l.d.en, en)) { G.edit(l.id, { en }, { by: 'ai' }); y = 1; } if (t && t.st !== 'approved' && zh && zh !== t.d.zh && near(t.d.zh, zh)) { G.edit(t.id, { zh }, { by: 'ai', deps: [G.dep(l.id, 'text')] }); y = 1; } }
     else { const L = K.clone(s.d.prose || []), p = L[m[3]]; if (!p || s.st === 'approved') return; if (en && en !== p.en && near(p.en, en)) { p.en = en; delete p.cen; y = 1; } if (zh && zh !== p.zh && near(p.zh || '', zh)) { p.zh = zh; delete p.czh; y = 1; } if (y) G.edit(s.id, { prose: L }, { by: 'ai' }); }
     if (y) n++; else if (x.msg && !(en || zh)) left.push(`Scene ${+m[1] + 1}: ${I.str(x.msg, 160)}`); });
   arr(o.pictures).forEach(x => { const s = S[(/^s(\d+)$/.exec(x.scene || '') || [])[1]]; if (!s || s.st === 'approved') return; const d = {}; if (Object.hasOwn(A.BG, x.bg || '')) d.bg = x.bg; if (Object.hasOwn(A.TIMES, x.time || '')) d.time = x.time; const c = K.clone(s.d.cast); arr(x.cast).forEach(k => { const p = c.find(z => z.id === k.id); if (p) { if (A.POSES.includes(k.pose)) p.pose = k.pose; if (A.EXPR.includes(k.expr)) p.expr = k.expr; } }); d.cast = c; if (G.edit(s.id, d, { by: 'ai' })) n++; });
-  arr(o.questions).forEach(x => { const q = Q[(/^q(\d+)$/.exec(x.id || '') || [])[1]]; if (!q || q.st === 'approved') return; if (q.d.kind === 'mcq' && Number.isInteger(x.ans) && q.d.opts[x.ans] && x.ans !== q.d.ans) { G.edit(q.id, { ans: x.ans }, { by: 'ai' }); n++; left.push(`Question “${q.d.q.slice(0, 50)}”: the answer was changed, please look. ${I.str(x.msg, 120)}`); } else if (x.msg) left.push(`Question “${q.d.q.slice(0, 50)}”: ${I.str(x.msg, 120)}`); });
+  arr(o.questions).forEach(x => { const q = Q[(/^q(\d+)$/.exec(x.id || '') || [])[1]]; if (!q || q.st === 'approved') return; const w = x.new && I.cleanQs([x.new], form)[0]; if (w) { const { from, ...d } = w; if (!codes.includes(d.std)) d.std = q.d.std; G.edit(q.id, d, { by: 'ai' }); n++; return; }
+    if (q.d.kind === 'mcq' && Number.isInteger(x.ans) && q.d.opts[x.ans] && x.ans !== q.d.ans) { G.edit(q.id, { ans: x.ans }, { by: 'ai' }); n++; } else if (x.msg) left.push(`Question “${q.d.q.slice(0, 50)}”: ${I.str(x.msg, 120)}`); });
+  const have = Q.map(q => q.d.q), add = I.cleanQs(arr(o.add), form).filter(q => q.q && !have.includes(q.q) && (!q.std || codes.includes(q.std))).slice(0, 4); if (add.length) { K.addQs(G, add, r => { const m = /^(\d+)\.(\d+)$/.exec(String(r)), x = m && ids[m[1] - 1]; return x && x[m[2] - 1] ? x[m[2] - 1].id : null; }, 'ai'); n += add.length; }
   if (n) settle(G); return { n, left };
 }
 function applyDeck(id, deck, o, opts) {
   const M = BQ.slidemaker, d = K.clone(deck); let n = 0; (Array.isArray(o.fixes) ? o.fixes : []).slice(0, 60).forEach(x => { const m = /^(\d+)\.([\w.]+)$/.exec(x && x.path || ''), s = m && d.slides[m[1]]; if (!s) return;
     if (/(^|\.)ans$/.test(m[2])) { try { const k = +x.text, p = m[2].split('.').slice(0, -1).reduce((a, b) => a[b], s); if (Number.isInteger(k) && p.opts[k] && p.ans !== k) { p.ans = k; n++; } } catch (e) { /* no such question */ } return; }
     const f = M.fields(s).find(y => y[0] === m[2]), t = I.str(x.text, 500); if (!f || !t || t === f[1] || /(^|\.)words$/.test(m[2]) || !near(f[1], t)) return; M.setAt(s, m[2], t); n++; });
+  (Array.isArray(o.slides) ? o.slides : []).slice(0, 6).forEach(x => { const s = x && d.slides[x.n]; if (!s || !x.slide || x.slide.k !== s.k) return; const was = d.slides[x.n]; d.slides[x.n] = Object.assign({}, was, x.slide); let c; try { c = M.clean(K.clone(d)); } catch (e) { c = null; } if (c && c.slides.length === d.slides.length && c.slides.every(y => M.fields(y).length)) n++; else d.slides[x.n] = was; });
   if (!n) return { deck, n }; const c = M.balance(M.clean(d), opts.mins); return M.problems(id, c, opts).length > M.problems(id, deck, opts).length ? { deck, n: 0 } : { deck: c, n };
 }
 BQ.review = { tidyCast, panelFaults, comicFaults, pictures, split, settle, storyPrompt, deckPrompt, verdict, applyStory, applyDeck };

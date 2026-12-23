@@ -36,7 +36,7 @@ function prompt(id, o, guide) {
   return `Write a ${o.mins}-minute slide deck for Form ${f}. Level: ${LEVEL[f]}. ${STEP[o.level]} ${FOCUS[o.focus][1]}
 Unit: ${L.u}
 Lesson: ${L.t}
-${std.length ? 'Official learning standards for this lesson:\n' + std.join('\n') : 'This lesson is about grammar and has no listed standard.'}
+${BQ.unitNote ? BQ.unitNote(L) + '\n' : ''}${std.length ? 'Official learning standards for this lesson:\n' + std.join('\n') : 'This lesson is about grammar and has no listed standard.'}
 
 What the teacher asks for:
 ${o.prompt.trim() || 'Nothing extra.'}

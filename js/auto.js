@@ -33,9 +33,11 @@ function faults(s, form, scenes) {
 const HOUSE = 'A pupil never sits in a class of another form: inside a St Aidan\'s classroom only the boy of that form has a name, and the others meet him at the Quest Club, the library or the church.'
   + ' Each clue stays exactly the same in every scene. Use a catchphrase only where it really fits. Mandarin must be ordinary, natural school Mandarin.';
 
+const WISH = `${HOUSE} ${I.HOUSE} ${I.STRAND} Each listed standard needs a slide on which pupils do what its wording says.`;
+
 /* ---------- saving the place ---------- */
 async function load() { st = Object.assign({ on: false, cap: 60, used: null, log: [], bad: {}, row: 0, n: 0, why: '', run: '', beat: 0 }, await app.get(PATH) || {}); return st; }
-async function save(o) { Object.assign(st, o); const far = await app.get(PATH); if (live && far && !o.run) { if (!far.on) st.on = false; if (far.run !== ME && far.run) st.run = far.run; if (far.cap) st.cap = far.cap; } if (live && st.run === ME) st.beat = Date.now(); await app.store.set(PATH, st); show(); }
+async function save(o) { Object.assign(st, o); const far = await app.get(PATH); if (live && far && !o.run) { if (!far.on) st.on = false; if (far.run !== ME && far.run) st.run = far.run; if (far.cap) st.cap = far.cap; if (far.forgot) { st.forgot = far.forgot; st.learn = (st.learn || []).filter(t => !far.forgot.includes(t)); } } if (live && st.run === ME) st.beat = Date.now(); await app.store.set(PATH, st); show(); }
 /* Losing the connection for a moment must not lose the place: the next save writes everything again. */
 const keep = o => save(o).catch(e => { console.warn(e); show(); });
 /* Run before every request: is the run still on, is this the window that does it, and is there money left? */
@@ -64,13 +66,21 @@ async function request(task, prompt, o) {
 
 /* ---------- one lesson ---------- */
 const official = l => l.sp.filter(c => { const s = BQ.CUR[l.form].std.find(x => x.c === c); return s && !s.none; });
-const checked = (v, left) => ({ at: Date.now(), ok: !left.length, notes: left.slice(0, 8), std: v.std.map(s => [s.c, s.ok]) });
-async function readStory(G, l) { const o = await request('check', V.storyPrompt(G, l, official(l), D.chars), { json: true }), v = V.verdict(o, l, official(l)), a = V.applyStory(G, o); return { v, n: a.n, left: a.left }; }
+/* v: 2 is the check that knows the unit and repairs what it finds. Drafts with an older check are read once more. */
+const checked = (v, left) => ({ at: Date.now(), v: 2, ok: !left.length, notes: left.slice(0, 8), std: v.std.map(s => [s.c, s.ok]) });
+/* Reads and corrects. What is still open goes back to Gemini once more, and only what is left after that reaches the teacher. */
+const learn = r => { const L = st.learn = st.learn || [], k = t => t.toLowerCase().replace(/[^a-z]/g, '').slice(0, 40); if (r && r.length > 12 && !(st.forgot || []).includes(r) && !L.some(x => k(x) === k(r))) L.unshift(r); st.learn = L.slice(0, 8); };
+const taught = () => (st.learn || []).length ? ' Avoid mistakes from earlier lessons: ' + st.learn.join(' ') : '';
+async function readStory(G, l, open) {
+  const once = async op => { const o = await request('check', V.storyPrompt(G, l, official(l), D.chars, op), { json: true }), v = V.verdict(o, l, official(l)), a = V.applyStory(G, o, l.form, official(l)); learn(v.rule); return { v, n: a.n, left: a.left }; };
+  const r = await once(open), more = [...r.v.notes, ...r.v.weak, ...r.left]; if (r.v.bad || !more.length) return r;
+  try { const q = await once(more); return Object.assign(q, { n: q.n + r.n }); } catch (e) { if (e.halt) throw e; console.warn(e); return r; }
+}
 async function story(l, list) {
   const old = list.find(p => p.lesson === l.id), codes = official(l), own = Object.values(D.chars).filter(c => String(c.d.form || '').startsWith('Form ' + l.form));
   const m = app.newMeta({ ...(old || {}), form: l.form, week: l.w, lesson: l.id, topic: l.u + ': ' + l.t, title: l.t, battle: st.n % 3 === 2, scenes: 6, auto: true });
-  const titles = list.filter(p => p.cover).slice(0, 25).map(p => p.title), idea = [old && old.idea, 'Invent the plot. It must teach the lesson topic through what the characters do and say, and pupils must practise every standard the teacher wants.', own.length ? `${own[st.n % own.length].d.name} is an important character.` : '', titles.length ? 'It must be clearly different from these earlier stories: ' + titles.join('; ') + '.' : '', HOUSE].filter(Boolean).join(' ');
-  const base = I.P.script({ schoolZh: BQ.WORLD.zh, school: BQ.WORLD.school, about: BQ.WORLD.about, form: l.form, script: m.script, scenes: 6, topic: m.topic, idea, action: m.battle, codes }, { chars: D.chars });
+  const titles = list.filter(p => p.cover).slice(0, 25).map(p => p.title), idea = [old && old.idea, 'Invent the plot. It must teach the lesson topic through what the characters do and say, and pupils must practise every standard the teacher wants.', own.length ? `${own[st.n % own.length].d.name} is an important character.` : '', titles.length ? 'It must be clearly different from these earlier stories: ' + titles.join('; ') + '.' : '', HOUSE + taught()].filter(Boolean).join(' ');
+  const base = I.P.script({ schoolZh: BQ.WORLD.zh, school: BQ.WORLD.school, about: BQ.WORLD.about, form: l.form, script: m.script, scenes: 6, topic: m.topic, unit: BQ.unitNote(l), idea, action: m.battle, codes }, { chars: D.chars });
   const make = async p => { const s = I.cleanScript(await request('script', p, { json: true }), l.form, D.chars); if (codes.length) s.std = codes; const G = new K.Graph({}, app.char); G.put({ type: 'brief', d: { topic: m.topic, idea: '' } }); K.fromScript(G, s, { by: 'ai' }); G.put({ type: 'plan', by: 'studio', d: { steps: K.clone(K.PLAN) } }); K.complete(G); return { s, G, bad: faults(s, l.form, 6) }; };
   const again = r => '\nAn earlier try had these faults. Write a complete new version without them:\n- ' + r.bad.join('\n- ');
   let r = null, seen = null, stop = null, tries = 0;
@@ -78,7 +88,7 @@ async function story(l, list) {
   try { await attempt(''); } catch (e) { if (e.halt) throw e; }
   try {
     if (!r) await attempt('\nAn earlier answer was cut off. Keep the JSON complete.'); else if (r.bad.length) await attempt(again(r));
-    for (;;) { await keep({ why: `Checking “${r.s.title}” against its topic, standards, level, Mandarin and pictures.` }); seen = await readStory(r.G, l); if (!seen.v.bad || tries > 1) break; r.off = true; r.bad = seen.v.notes; await attempt(again(r)); }
+    for (;;) { await keep({ why: `Checking “${r.s.title}” against its topic, standards, level, Mandarin and pictures.` }); seen = await readStory(r.G, l, r.bad); if (!seen.v.bad || tries > 1) break; r.off = true; r.bad = seen.v.notes; await attempt(again(r)); }
   } catch (e) { if (!r) throw e; if (e.halt) stop = e; else console.warn(e); }
   const pic = V.pictures(r.G, D.chars), left = [...(seen ? [...seen.v.notes, ...seen.left] : []), ...(r.off ? [] : r.bad.filter(t => { const m = /^Scene (\d+): pupils of different/.exec(t); return !m || r.G.all('scene')[m[1] - 1].d.bg === 'classroom'; })), ...pic.left], s = r.s;
   Object.assign(m, { title: s.title, titleZh: s.titleZh }); if (seen) m.review = checked(seen.v, left);
@@ -88,25 +98,30 @@ async function story(l, list) {
 }
 /* A lesson from before: the same check and the same corrections. Approved items are never touched. */
 async function recheck(l, p) {
-  await keep({ why: `Checking “${p.title}”, which was made before.` }); const g0 = await app.get('graphs/' + p.id); if (!g0) throw new Error('This lesson did not load.'); const G = new K.Graph(g0.nodes, app.char), r = await readStory(G, l), pic = V.pictures(G, D.chars), left = [...r.v.notes, ...r.left, ...pic.left];
+  await keep({ why: `Checking “${p.title}”, which was made before.` }); const g0 = await app.get('graphs/' + p.id); if (!g0) throw new Error('This lesson did not load.'); const G = new K.Graph(g0.nodes, app.char), r = await readStory(G, l, p.review ? p.review.notes : null), pic = V.pictures(G, D.chars), left = [...r.v.notes, ...r.left, ...pic.left];
   const far = await app.get('graphs/' + p.id), o = app.project && app.project(); if (!far || far.rev !== g0.rev || o && o.m.id === p.id) throw new Error('You were changing this lesson, so its check was left for later.');
   const m = Object.assign({}, p, { review: checked(r.v, left) }); await app.save('graphs/' + p.id, { nodes: G.n, rev: (g0.rev || 1) + 1 }); app.summary(m, G); await app.save('projects/' + p.id, m); const i = D.projects.findIndex(x => x.id === p.id); if (i >= 0) D.projects[i] = m; return { pid: p.id, title: m.title, fixed: r.n + pic.fixed, left };
 }
 const askDeck = q => request('slides', q.prompt, { system: q.system, fmt: 'json' });
-async function readDeck(l, deck, opts) { const o = await request('check', V.deckPrompt(deck, l, official(l), D.chars), { json: true }), v = V.verdict(o, l, official(l)), a = V.applyDeck(l.id, deck, o, opts); return { v, deck: a.deck, n: a.n }; }
+async function readDeck(l, deck, opts, open) {
+  const once = async (d, op) => { const o = await request('check', V.deckPrompt(d, l, official(l), D.chars, op), { json: true }), v = V.verdict(o, l, official(l)), a = V.applyDeck(l.id, d, o, opts); learn(v.rule); return { v, deck: a.deck, n: a.n }; };
+  const r = await once(deck, open), more = [...r.v.notes, ...r.v.weak, ...BQ.slidemaker.problems(l.id, r.deck, opts)]; if (r.v.bad || !more.length) return r;
+  try { const q = await once(r.deck, more); return Object.assign(q, { n: q.n + r.n }); } catch (e) { if (e.halt) throw e; console.warn(e); return r; }
+}
 async function slides(l) {
-  await keep({ why: `Making the slides for Form ${l.form}, ${l.t}.` }); let r = await BQ.slidemaker.make(l.id, askDeck, HOUSE), c = null, stop = null;
-  try { c = await readDeck(l, r.deck, r.opts); if (c.v.bad) { r = await BQ.slidemaker.make(l.id, askDeck, HOUSE + ' An earlier deck failed for these reasons: ' + c.v.notes.join(' ')); c = null; c = await readDeck(l, r.deck, r.opts); } } catch (e) { if (e.halt) stop = e; else console.warn(e); }
-  const now = await app.get('decks/' + l.id); if (hasDeck(now, l.id)) return { left: [], fixed: 0, stop }; const left = [...(c ? c.v.notes : []), ...r.bad];
+  await keep({ why: `Making the slides for Form ${l.form}, ${l.t}.` }); let r = await BQ.slidemaker.make(l.id, askDeck, WISH + taught()), c = null, stop = null;
+  try { c = await readDeck(l, r.deck, r.opts); if (c.v.bad) { r = await BQ.slidemaker.make(l.id, askDeck, WISH + ' An earlier deck failed for these reasons: ' + c.v.notes.join(' ')); c = null; c = await readDeck(l, r.deck, r.opts); } } catch (e) { if (e.halt) stop = e; else console.warn(e); }
+  const now = await app.get('decks/' + l.id); if (hasDeck(now, l.id)) return { left: [], fixed: 0, stop }; const left = c ? [...c.v.notes, ...BQ.slidemaker.problems(l.id, c.deck, r.opts)] : r.bad;
   await app.saveDeck(l.id, Object.assign({ old: [] }, now, { deck: null, draft: c ? c.deck : r.deck, opts: r.opts, at: Date.now() }, c ? { review: checked(c.v, left) } : {})); return { left, fixed: c ? c.n : 0, stop };
 }
 async function recheckDeck(l, d) {
-  await keep({ why: `Checking the slides for Form ${l.form}, ${l.t}, which were made before.` }); const opts = Object.assign({}, BQ.slidemaker.START, d.opts), c = await readDeck(l, d.draft, opts), left = [...c.v.notes, ...BQ.slidemaker.problems(l.id, c.deck, opts)], now = await app.get('decks/' + l.id); if (!now || JSON.stringify(now.draft) !== JSON.stringify(d.draft)) throw new Error('You were changing these slides, so their check was left for later.');
+  await keep({ why: `Checking the slides for Form ${l.form}, ${l.t}, which were made before.` }); const opts = Object.assign({}, BQ.slidemaker.START, d.opts), c = await readDeck(l, d.draft, opts, d.review ? d.review.notes : null), left = [...c.v.notes, ...BQ.slidemaker.problems(l.id, c.deck, opts)], now = await app.get('decks/' + l.id); if (!now || JSON.stringify(now.draft) !== JSON.stringify(d.draft)) throw new Error('You were changing these slides, so their check was left for later.');
   const { id, ...rec } = d; await app.saveDeck(l.id, Object.assign(rec, { draft: c.deck, review: checked(c.v, left) }, c.n ? { old: [d.draft, ...(d.old || [])].slice(0, 5) } : {})); return { left, fixed: c.n };
 }
 
 /* ---------- the run ---------- */
-async function next() { const list = await app.store.list('projects'), decks = Object.fromEntries((await app.store.list('decks')).map(d => [d.id, d])), open = app.project && app.project(); for (const l of ORDER()) { if (st.bad[l.id] || open && open.m.lesson === l.id) continue; const p = list.find(p => p.lesson === l.id && p.cover), d = decks[l.id], j = { l, s: !p, k: !hasDeck(d, l.id), rs: p && !p.review && !p.pub && !p.sample ? p : null, rk: d && d.draft && !d.review ? d : null }; if (j.s || j.k || j.rs || j.rk) return Object.assign(j, { list: list.sort((a, b) => b.at - a.at) }); } return null; }
+const todo = v => !v || v.v !== 2;
+async function next() { const list = await app.store.list('projects'), decks = Object.fromEntries((await app.store.list('decks')).map(d => [d.id, d])), open = app.project && app.project(); for (const l of ORDER()) { if (st.bad[l.id] || open && open.m.lesson === l.id) continue; const p = list.find(p => p.lesson === l.id && p.cover), d = decks[l.id], j = { l, s: !p, k: !hasDeck(d, l.id), rs: p && todo(p.review) && !p.pub && !p.sample ? p : null, rk: d && d.draft && todo(d.review) ? d : null }; if (j.s || j.k || j.rs || j.rk) return Object.assign(j, { list: list.sort((a, b) => b.at - a.at) }); } return null; }
 async function work() {
   live = true;
   try {
@@ -114,9 +129,10 @@ async function work() {
     for (;;) {
       let j; for (let i = 0; !j; i++) try { j = await next(); if (!j) break; } catch (e) { if (i > 30) throw e; await rest(6e4, 'The studio did not answer. Trying again soon.'); } if (!j) throw halt('Finished: every lesson in the plan has a story and slides.'); const e = { id: j.l.id, form: j.l.form, w: j.l.w, t: j.l.t, at: 0, notes: [] };
       const note = (r, what) => { if (r.fixed) e.notes.push(`${what}: ${r.fixed} corrected`); e.notes.push(...r.left); if (r.stop) throw r.stop; };
-      try { if (j.s || j.rs) { const r = j.s ? await story(j.l, j.list) : await recheck(j.l, j.rs); Object.assign(e, { pid: r.pid, title: r.title }); if (j.s) st.n++; else e.re = 1; note(r, 'Story'); } if (j.k || j.rk) { const r = j.k ? await slides(j.l) : await recheckDeck(j.l, j.rk); e.deck = 1; note(r, 'Slides'); } st.row = 0; }
+      try { if (j.s || j.rs) { const r = j.s ? await story(j.l, j.list) : await recheck(j.l, j.rs); Object.assign(e, { pid: r.pid, title: r.title }); if (j.s) { st.n++; st.poor = r.left.length && !r.stop ? (st.poor || 0) + 1 : 0; } else e.re = 1; note(r, 'Story'); } if (j.k || j.rk) { const r = j.k ? await slides(j.l) : await recheckDeck(j.l, j.rk); e.deck = 1; note(r, 'Slides'); } st.row = 0; }
       catch (x) { if (x.halt) { if (e.pid || e.deck) st.log = [Object.assign(e, { at: Date.now() }), ...st.log].slice(0, 60); throw x; } console.warn(x); e.fail = x.message; st.bad[j.l.id] = (st.bad[j.l.id] || 0) + 1; st.row++; }
       e.at = Date.now(); e.notes = e.notes.slice(0, 8); st.log = [e, ...st.log].slice(0, 60); await keep({});
+      if (st.poor > 4) { st.poor = 0; throw halt('Paused, because the last five new stories all still had faults after repair. Please read them before going on. The quality may have dropped.'); }
       if (st.row > 2) { st.row = 0; throw halt('Paused, because three lessons in a row failed. The last reason: ' + e.fail); }
     }
   } catch (e) { if (!e.halt) console.warn(e); if (!e.quiet) { let why = e.halt ? e.message : 'Paused, because something went wrong: ' + e.message; if (e.money || !e.halt || /^Paused, because|^Finished/.test(why)) tell(why); try { await save({ on: false, run: '', why }); } catch (x) { Object.assign(st, { on: false, why }); } } }
@@ -136,7 +152,10 @@ const money = () => `RM${(st.used == null ? spentRm() : st.used).toFixed(2)} of 
 app.autoBar = () => st && st.alert ? `<section class="next"><div><b>Automatic lessons</b><p>${h(st.alert)}</p></div>${btn('Show me', 'autoseen', {}, 'go')}</section>` : st && st.on ? `<section class="next"><div><b>${live ? 'Gemini is making lessons' : 'Automatic lessons are on'}</b><p>${h(st.why)} ${money()} used.</p></div>${btn('Show me', 'nav', { v: 'auto' }, 's')}</section>` : '';
 /* What the check could not put right waits here for the teacher */
 const line = v => v.notes.map(n => `<li>${h(n)}</li>`).join('');
-const needs = () => { const P = D.projects.filter(p => p.review && !p.review.ok && !p.pub), K2 = Object.entries(D.decks).filter(([, d]) => d.draft && d.review && !d.review.ok); if (!P.length && !K2.length) return ''; return `<section class="card stack"><h2>Needs your eye (${P.length + K2.length})</h2>${P.slice(0, 40).map(p => `<div class="row"><div><b>${h(p.title)}</b> <small>Form ${p.form}, Week ${p.week}</small><ul>${line(p.review)}</ul></div><span class="sp"></span>${btn('Open', 'open', { id: p.id }, 's')}</div>`).join('')}${K2.slice(0, 40).map(([id, d]) => `<div class="row"><div><b>Slides: ${h((app.lesson(id) || {}).t || id)}</b> <small>${h(id)}</small><ul>${line(d.review)}</ul></div><span class="sp"></span>${btn('Slides', 'maker', { id }, 's')}</div>`).join('')}</section>`; };
+const needs = () => { const P = D.projects.filter(p => p.review && !p.review.ok && !todo(p.review) && !p.pub), K2 = Object.entries(D.decks).filter(([, d]) => d.draft && d.review && !d.review.ok && !todo(d.review)); const wait = D.projects.filter(p => p.review && !p.review.ok && todo(p.review) && !p.pub).length + Object.values(D.decks).filter(d => d.draft && d.review && !d.review.ok && todo(d.review)).length, soon = wait ? `<section class="card"><p>${wait} earlier results are waiting for Gemini to repair them. Only what it cannot repair will be shown here.</p></section>` : ''; if (!P.length && !K2.length) return soon; return soon + `<section class="card stack"><h2>Needs your eye (${P.length + K2.length})</h2>${P.slice(0, 40).map(p => `<div class="row"><div><b>${h(p.title)}</b> <small>Form ${p.form}, Week ${p.week}</small><ul>${line(p.review)}</ul></div><span class="sp"></span>${btn('Open', 'open', { id: p.id }, 's')}${btn('It is fine', 'autook', { id: p.id }, 's')}</div>`).join('')}${K2.slice(0, 40).map(([id, d]) => `<div class="row"><div><b>Slides: ${h((app.lesson(id) || {}).t || id)}</b> <small>${h(id)}</small><ul>${line(d.review)}</ul></div><span class="sp"></span>${btn('Slides', 'maker', { id }, 's')}${btn('It is fine', 'autook', { deck: id }, 's')}</div>`).join('')}</section>`; };
+act.autoforget = async d => { const far = await app.get(PATH) || K.clone(st), t = st.learn[+d.i]; st.forgot = [t, ...(st.forgot || [])].slice(0, 40); st.learn = st.learn.filter(x => x !== t); await app.save(PATH, Object.assign(far, { learn: st.learn, forgot: st.forgot })); app.render(); };
+/* The teacher has looked: take it off the list */
+act.autook = async d => { if (d.deck) { const r = K.clone(D.decks[d.deck]); Object.assign(r.review, { ok: true, v: 2 }); await app.saveDeck(d.deck, r); } else { const o = app.project && app.project(), m = o && o.m.id === d.id ? o.m : D.projects.find(p => p.id === d.id); m.review = Object.assign({}, m.review, { ok: true, v: 2 }); await app.save('projects/' + m.id, m); const i = D.projects.findIndex(p => p.id === m.id); if (i >= 0) D.projects[i] = m; } app.render(); };
 app.reviewBox = m => m.review && !m.pub ? `<details class="card"${m.review.ok ? '' : ' open'}><summary>${m.review.ok ? 'Gemini and the studio checked this lesson and found nothing left to correct' : 'The check found things for you to look at'}</summary><p>${m.review.std.map(([c, ok]) => `${h(c)}: ${({ yes: 'covered', partly: 'partly covered', no: 'not covered', unsure: 'not sure' })[ok]}`).join('. ') || 'This grammar lesson has no listed standard'}.</p>${m.review.notes.length ? `<ul>${line(m.review)}</ul>` : ''}<small>${time(m.review.at)}. Please still read it before you approve it.</small></details>` : '';
 app.views.auto = () => {
   if (!BQ.server || !BQ.server.me.provider) return `<h1>Automatic lessons</h1><div class="card"><p>Add your Gemini key in Usage and limits first.</p></div>`; if (!st) { load().then(() => app.render()); return '<p>Opening…</p>'; }
@@ -146,7 +165,7 @@ app.views.auto = () => {
   <div class="row"><b>${money()}</b><span class="sp"></span><small>${u.calls || 0} requests this month, with no limit on the number</small></div><div class="bar ${used / st.cap >= .8 ? 'warn' : ''}"><i style="width:${Math.min(100, used / st.cap * 100)}%"></i></div>
   <div class="row"><label class="f">Stop this run at (RM)<input type="number" min="1" max="${L.rm}" id="autocap" data-c="autocap" value="${st.cap}"></label></div>
   <small>Keep this tab open and the computer awake. You can use other tabs. If the tab closes, open the studio again and it goes on from the same lesson. When the money is nearly used up, and when it stops, you get an alert here and a notice on this computer. Everything stays a draft until you approve it. No voices, music or video are made.</small></section>
-  ${needs()}<section class="card stack"><div class="row"><h2>Made so far</h2><span class="sp"></span><small>${n} stories and ${k} slide decks of ${O.length} lessons</small></div>${st.log.length ? st.log.map(e => `<div class="row"><div><b>${h(e.title || e.t)}</b><br><small>Form ${e.form}, Week ${e.w}, ${time(e.at)}. ${e.fail ? 'Not finished: ' + h(e.fail) : [e.pid && 'Story', e.deck && 'Slides'].filter(Boolean).join(' and ') + (e.re ? ', checked again.' : '.')} ${h(e.notes.map(x => x.replace(/\.$/, '')).join('. '))}</small></div><span class="sp"></span>${e.pid ? btn('Open', 'open', { id: e.pid }, 's') : ''}${e.deck ? btn('Slides', 'maker', { id: e.id }, 's') : ''}</div>`).join('') : '<p class="soft">Nothing yet.</p>'}</section>`;
+  ${needs()}${(st.learn || []).length ? `<section class="card stack"><h2>What Gemini has learnt</h2><p class="soft">The check wrote these rules after finding faults. Gemini gets them with every new story and slide deck.</p>${st.learn.map((t, i) => `<div class="row"><span>${h(t)}</span><span class="sp"></span>${btn('Remove', 'autoforget', { i }, 's')}</div>`).join('')}</section>` : ''}<section class="card stack"><div class="row"><h2>Made so far</h2><span class="sp"></span><small>${n} stories and ${k} slide decks of ${O.length} lessons</small></div>${st.log.length ? st.log.map(e => `<div class="row"><div><b>${h(e.title || e.t)}</b><br><small>Form ${e.form}, Week ${e.w}, ${time(e.at)}. ${e.fail ? 'Not finished: ' + h(e.fail) : [e.pid && 'Story', e.deck && 'Slides'].filter(Boolean).join(' and ') + (e.re ? ', checked again.' : '.')} ${h(e.notes.map(x => x.replace(/\.$/, '')).join('. '))}</small></div><span class="sp"></span>${e.pid ? btn('Open', 'open', { id: e.pid }, 's') : ''}${e.deck ? btn('Slides', 'maker', { id: e.id }, 's') : ''}</div>`).join('') : '<p class="soft">Nothing yet.</p>'}</section>`;
 };
 BQ.auto = { faults, order: ORDER };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
