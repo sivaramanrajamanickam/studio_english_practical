@@ -1,7 +1,7 @@
 /* Every literature chapter must be complete, in both languages, and drawable; and book art must stay out of the ordinary studio lists. */
 const test = require('node:test'), A = require('node:assert/strict');
 ['core', 'art', 'anime', 'world'].forEach(f => require('../js/' + f + '.js')); const before = JSON.stringify([Object.keys(BQ.art.THEMES), Object.keys(BQ.art.BG)]);
-['core', 'curriculum', 'sound', 'ai', 'level', 'litart', 'litart-arthur', 'lit'].forEach(f => require('../js/' + f + '.js')); require('fs').readdirSync(__dirname + '/../js/books').forEach(f => require('../js/books/' + f)); require('../js/litwrite.js');
+['core', 'curriculum', 'sound', 'ai', 'level', 'litart', 'litart-arthur', 'lit'].forEach(f => require('../js/' + f + '.js')); require('fs').readdirSync(__dirname + '/../js/books').sort((a, b) => b.startsWith('red-') - a.startsWith('red-')).forEach(f => require('../js/books/' + f)); require('../js/litwrite.js');
 const zh = /[\u4e00-\u9fff]/;
 test('book worlds never appear in the ordinary theme and place lists', () => A.equal(JSON.stringify([Object.keys(BQ.art.THEMES), Object.keys(BQ.art.BG)]), before));
 for (const b of BQ.lit.BOOKS) for (const c of b.chapters) test(`${b.title}, chapter ${c.n}`, () => {

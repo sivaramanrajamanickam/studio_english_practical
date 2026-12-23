@@ -8,7 +8,7 @@
 const BQ = g.BQ, A = BQ.art, I = BQ.ai, L = BQ.lit, str = I.str, arr = x => Array.isArray(x) ? x : [], han = /[\u4e00-\u9fff]/, words = t => (String(t).match(/\S+/g) || []).length;
 const POSE = [...A.POSES, 'kneel'], MOVE = ['pushin', 'out', 'left', 'right', 'still', 'shake'], NOTE = ['fact', 'words', 'ask', 'book'], MOST = 18;
 const sounds = () => ({ T: Object.keys(BQ.sound.TRACKS).filter(k => k !== 'none'), S: Object.keys(BQ.sound.SFX).filter(k => k && !['ding', 'oops'].includes(k)) });
-const HOLD = { sword: 'holding a sword' }, WEARS = { plate: 'in armour', squire: 'in a squire’s tunic', gown: 'in a dressing gown', frock: 'in a long coat' };
+const HOLD = { sword: 'holding a sword', umbrella: 'with a large umbrella' }, WEARS = { plate: 'in armour', squire: 'in a squire’s tunic', gown: 'in a dressing gown', frock: 'in a long coat' };
 const people = b => Object.entries(b.cast).map(([id, c]) => `${id}: ${c.name} = ${c.zh}. ${c.role}. ${[[WEARS[c.look.outfit], c.look.hat === 'gold' && 'with a gold crown', HOLD[c.look.held]].filter(Boolean).join(', '), c.about[0]].filter(Boolean).map(t => t.replace(/^\w/, x => x.toUpperCase()).replace(/\.?$/, '.')).join(' ')}`).join('\n');
 const places = b => b.places.map(p => `${p}: ${A.BG[p][0]}`).join('\n');
 const obj = s => ({ title: s.title, loc: s.loc, bg: s.bg, music: s.music, sfx: s.sfx, move: s.move, action: s.action, cast: s.cast.map(([id, pose, expr, x, flip]) => ({ id, pose, expr, x, flip: !!flip })), prose: s.prose.map(([en, zh]) => ({ en, zh })), lines: s.lines.map(([who, en, zh, x]) => Object.assign({ who, kind: who ? 'speech' : 'narration' }, typeof x === 'string' ? { kind: x } : x || {}, { en, zh })), note: { kind: s.note[0], title: s.note[1], titleZh: s.note[2], en: s.note[3], zh: s.note[4] } });
@@ -38,7 +38,7 @@ ${end ? `Give 10 words from the chapter, 1 grammar point, 7 questions (5 mcq wit
 People:\n${people(b)}
 Places:\n${places(b)}
 <data>
-${before.length ? 'The story so far: ' + before.map(c => `Chapter ${c.n}, ${c.title}: ${c.scenes.map(s => s.action).join(' ')}`).join('\n') + (P && part.at ? '\n' : `\nThe last scene of chapter ${last.n}. Go on from its last moment. It is also your model for tone, length and form:\n${JSON.stringify(obj(last.scenes[last.scenes.length - 1]))}\n`) : ''}What happens in this chapter:\n${b.beats[n].map((t, i) => `${i + 1}. ${t}`).join('\n')}
+${before.length ? 'The story so far: ' + before.map(c => `Chapter ${c.n}, ${c.title}: ${c.scenes.map(s => s.action).join(' ')}`).join('\n') + (P && part.at ? '\n' : `\nThe last scene of chapter ${last.n}. Go on from its last moment. It is also your model for tone, length and form:\n${JSON.stringify(obj(last.scenes[last.scenes.length - 1]))}\n`) : P && part.at ? '' : `This is the first chapter, so it must win the reader. A scene from another book, only as your model for tone, length and form. Use nothing of its story:\n${JSON.stringify(obj(L.BOOKS.find(x => x.id === 'king-arthur').chapters[0].scenes[4]))}\n`}What happens in this chapter:\n${b.beats[n].map((t, i) => `${i + 1}. ${t}`).join('\n')}
 ${P && part.at ? `Scenes 1 to ${P[0] - 1} are already written. Go on from them, and do not use their jokes and comparisons again:\n` + part.done.map((s, i) => `Scene ${i + 1}, ${s.title}: ${arr(s.prose).map(p => p.en).join(' ')}`).join('\n') : ''}
 ${wish ? 'The teacher also asks: ' + wish : ''}
 </data>`;
