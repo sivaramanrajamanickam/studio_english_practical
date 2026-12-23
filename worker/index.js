@@ -7,6 +7,7 @@ import { callProvider, listModels, PROVIDERS } from './providers.js';
 import { mcp, lesson } from './mcp.js';
 import { makeFilm, ownFilm, rawFilm, putPart, setFilm, getPart, dropFilm, filmsOf } from './film.js';
 import { speech, tune } from './audio.js';
+import { runQueue } from './litqueue.js';
 const K = globalThis.BQ.core, AI = globalThis.BQ.ai;
 
 const enc = new TextEncoder(), b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), un64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -26,6 +27,7 @@ export const db = env => ({
   async get(p) { const r = await env.DB.prepare('SELECT data, rev FROM docs WHERE path = ?').bind(p).first(); return r ? { d: JSON.parse(r.data), rev: r.rev } : null; },
   async set(p, d) { const s = JSON.stringify(d); if (s.length > 1500000) throw new Fault(413, 'This item is too large to save.'); await env.DB.prepare('INSERT INTO docs (path, coll, data, rev, at) VALUES (?1, ?2, ?3, 1, ?4) ON CONFLICT(path) DO UPDATE SET data = ?3, rev = rev + 1, at = ?4').bind(p, p.split('/')[0], s, Date.now()).run(); if (/^(packages|packs|decks)\//.test(p)) await this.stamp(); },
   async swap(p, d, rev) { const r = await env.DB.prepare('UPDATE docs SET data = ?1, rev = rev + 1, at = ?2 WHERE path = ?3 AND rev = ?4').bind(JSON.stringify(d), Date.now(), p, rev).run(); return r.meta.changes === 1; },
+  async many(P) { const r = await env.DB.prepare(`SELECT path, data FROM docs WHERE path IN (${P.map(() => '?').join(',')})`).bind(...P).all(); return Object.fromEntries(r.results.map(x => [x.path, JSON.parse(x.data)])); },
   async del(p) { await env.DB.prepare('DELETE FROM docs WHERE path = ?').bind(p).run(); if (/^(packages|packs|decks)\//.test(p)) await this.stamp(); },
   async list(c) { const r = await env.DB.prepare('SELECT path, data FROM docs WHERE coll = ? ORDER BY path LIMIT 2000').bind(c).all(); return r.results.map(x => Object.assign(JSON.parse(x.data), { id: x.path.slice(c.length + 1) })); },
   /* changes whenever something published changes, so class screens know when to look again */
@@ -84,7 +86,7 @@ export async function ask(env, q) { // {task, prompt, system, json, images, proj
 }
 
 /* ---------- routes ---------- */
-const OPEN = /^\/(login\.html|class\.html|icon\.svg|manifest\.webmanifest|css\/(studio|slides|class|lit)\.css|js\/(core|art|anime|world|litart|litart-arthur|litart-sea|litart-heaven|litart-china|sound|player|slides|class|login)\.js)$/;
+const OPEN = /^\/(login\.html|class\.html|icon\.svg|manifest\.webmanifest|css\/(studio|slides|class|lit)\.css|js\/(core|art|anime|world|litart|litart-arthur|litart-sea|litart-heaven|litart-china|litart-tales|litart-greece|litart-world|sound|player|slides|class|login)\.js)$/;
 const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 async function page(req, env, path, h) { const r = await env.ASSETS.fetch(new Request(new URL(path, req.url), { headers: req.headers })); const x = new Response(r.body, r); x.headers.set('content-security-policy', CSP); x.headers.set('x-content-type-options', 'nosniff'); x.headers.set('referrer-policy', 'no-referrer'); x.headers.set('permissions-policy', 'microphone=(self), camera=()'); for (const k in h || {}) x.headers.set(k, h[k]); return x; }
 async function route(req, env, ctx) {
@@ -117,4 +119,6 @@ async function route(req, env, ctx) {
   if (M === 'GET' && !p.startsWith('/api/')) return page(req, env, p === '/' ? '/index.html' : p === '/points' ? '/points.html' : p);
   throw new Fault(404, 'Not found.');
 }
-export default { async fetch(req, env, ctx) { try { return await route(req, env, ctx); } catch (e) { if (!(e instanceof Fault)) console.error(e && e.stack || e); const s = e instanceof Fault ? e.status : 500; return json({ error: e instanceof Fault ? e.message : 'The studio had a problem. Your saved work is safe. Try again.', code: e.code || '' }, s); } } };
+export default { async fetch(req, env, ctx) { try { return await route(req, env, ctx); } catch (e) { if (!(e instanceof Fault)) console.error(e && e.stack || e); const s = e instanceof Fault ? e.status : 500; return json({ error: e instanceof Fault ? e.message : 'The studio had a problem. Your saved work is safe. Try again.', code: e.code || '' }, s); } },
+  /* once a minute (wrangler.jsonc): the queue that writes literature chapters. It does nothing unless it was started */
+  async scheduled(ev, env, ctx) { await ready(env); await runQueue(env); } };
