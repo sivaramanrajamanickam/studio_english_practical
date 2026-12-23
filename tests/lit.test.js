@@ -1,7 +1,7 @@
 /* Every literature chapter must be complete, in both languages, and drawable; and book art must stay out of the ordinary studio lists. */
 const test = require('node:test'), A = require('node:assert/strict');
 ['core', 'art', 'anime', 'world'].forEach(f => require('../js/' + f + '.js')); const before = JSON.stringify([Object.keys(BQ.art.THEMES), Object.keys(BQ.art.BG)]);
-['litart', 'litart-arthur', 'lit'].forEach(f => require('../js/' + f + '.js')); require('fs').readdirSync(__dirname + '/../js/books').forEach(f => require('../js/books/' + f));
+['core', 'curriculum', 'sound', 'ai', 'level', 'litart', 'litart-arthur', 'lit'].forEach(f => require('../js/' + f + '.js')); require('fs').readdirSync(__dirname + '/../js/books').forEach(f => require('../js/books/' + f)); require('../js/litwrite.js');
 const zh = /[\u4e00-\u9fff]/;
 test('book worlds never appear in the ordinary theme and place lists', () => A.equal(JSON.stringify([Object.keys(BQ.art.THEMES), Object.keys(BQ.art.BG)]), before));
 for (const b of BQ.lit.BOOKS) for (const c of b.chapters) test(`${b.title}, chapter ${c.n}`, () => {
@@ -13,4 +13,14 @@ for (const b of BQ.lit.BOOKS) for (const c of b.chapters) test(`${b.title}, chap
   }
   const p = BQ.lit.chapter(b, c.n); A.equal(p.scenes.length, c.scenes.length); A.equal(p.lit.theme, b.theme); A.ok(p.qs.length >= 5);
   BQ.art.as(b.theme, () => p.scenes.forEach(s => { A.match(BQ.art.scene(s.art, p.cast), /<path/); s.frames.forEach(f => BQ.art.panel(s.art, f, p.cast, 900, 860, {})); }));
+});
+
+test('Gemini writes a chapter: the prompt holds the book, the answer is made safe, faults are counted, corrections find their place', () => {
+  const W = BQ.lit.write, b = BQ.lit.BOOKS.find(b => b.id === 'king-arthur'); for (const x of BQ.lit.BOOKS) for (const n of Object.keys(x.beats)) { x.places.forEach(p => A.ok(BQ.art.BG[p], p)); x.beats[n].forEach(t => A.ok(x.places.includes(/^[\w-]+/.exec(t)[0]), t)); const p = W.prompt(x, +n, 'More jokes.'); A.ok(!/undefined|\[object|NaN/.test(p)); A.ok(p.includes('More jokes.') && p.includes(BQ.ai.rule('littell'))); }
+  const P = i => ({ en: 'The hall was warm and the boy sat down at the long table. '.repeat(4), zh: '大厅里很暖和，男孩在长桌旁坐了下来。'.repeat(4) }), sc = i => ({ title: 'T', loc: 'L', bg: i ? b.places[i] : 'nowhere', music: 'x', cast: [{ id: 'arthur2', pose: 'dance', expr: 'happy', x: 420 }, { id: 'nobody' }], prose: [P(), P(), P(), P()], lines: [{ who: 'arthur2', kind: 'speech', pose: 'punch', en: 'Sit down.', zh: '请坐。' }, { who: 'arthurk', kind: 'thought', en: 'I am afraid.', zh: '我害怕。' }, { who: 'kay', en: 'Who is that?', zh: '那是谁？' }, { who: 'ghost', en: 'It was late.', zh: '天色已晚。' }], bang: 'clang!', quote: { en: i ? 'Made up words.' : '“We will have Arthur unto our king.”', zh: '我们要亚瑟当国王。', paragraph: 2 }, note: { kind: 'ask', title: 'A', titleZh: '问', en: 'Why?', zh: '为什么？' } });
+  const c = W.clean(b, 2, { synopsis: 'S', scenes: Array.from({ length: 8 }, (_, i) => sc(i)), words: [], grammar: [], questions: Array.from({ length: 5 }, () => ({ kind: 'mcq', q: 'Who?', zh: '谁？', opts: ['Right', 'b', 'c', 'd'], ans: 0 })) }), s = c.scenes[0];
+  A.equal(s.bg, b.places[0]); A.deepEqual(s.cast.map(x => x[0]), ['arthur2', 'kay']); A.equal(s.cast[0][1], 'idle'); A.deepEqual(s.lines.map(l => l[0]), ['arthur2', 'arthur2', 'kay', '']); A.equal(s.bang, 'CLANG!'); A.equal(s.clip[5], 1); A.ok(!c.scenes[1].clip); A.ok(c.questions.every(q => q.opts[q.ans] === 'Right') && new Set(c.questions.map(q => q.ans)).size > 2);
+  A.deepEqual(W.faults(b, c), []); c.scenes[2].lines[0][2] = ''; A.equal(W.faults(b, c)[0][0], '3.l1'); A.ok(W.review(b, c, W.faults(b, c)).includes('3.l1: '));
+  const a = W.apply(c, { fixes: [{ at: '3.l1', en: 'Please sit.', zh: '请坐下。' }, { at: '99.p1', en: 'x', zh: '无' }, { at: 'constructor', en: 'x', zh: '无' }], left: ['Look at scene 2.'] }); A.equal(a.n, 1); A.equal(a.c.scenes[2].lines[0][1], 'Please sit.'); A.deepEqual(W.faults(b, a.c), []);
+  W.put(b, a.c); A.equal(BQ.lit.chapter(b, 2).scenes.length, 8); b.chapters = b.chapters.filter(c => c.n !== 2);
 });
