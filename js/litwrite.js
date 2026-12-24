@@ -132,6 +132,7 @@ function faults(b, c) {
   const own1 = nameOf(b), said = [];
   c.scenes.forEach((s, i) => {
     s.prose.forEach((p, j) => { const at = `${i + 1}.p${j + 1}`; if (own1.test(p[0].replace(/“[^”]*”/g, ' ').replace(/(?:name (?:is|was)|I am|call(?:s|ed)? me) [A-Z]\w+(?: [A-Z]\w+)?/g, ' '))) F.push([at, `The narrator is ${b.cast[b.narrator].name}. He or she says “I” or “me” here, and never the name.`]); });
+    s.prose.forEach((p, j) => { if (!/[“”"‘]/.test(p[0]) && /[,?!] (?:(?:he|she|I|they) |(?:[A-Z][\w’]+ ){1,3})?(?:said|asked|whispered|shouted|replied|answered|cried)\b(?! about)/.test(p[0])) F.push([`${i + 1}.p${j + 1}`, 'Somebody speaks here without quotation marks. Put the spoken words between “ and ” in the English and in the Mandarin.']); });
     s.lines.forEach((l, j) => { if (!l[0] && own1.test(l[1])) F.push([`${i + 1}.l${j + 1}`, `The narrator, ${b.cast[b.narrator].name}, says this line. Say “I” or “me”, and never the name.`]); });
     [...s.prose.map((p, j) => [`p${j + 1}`, p[0], p[1]]), ...s.lines.map((l, j) => [`l${j + 1}`, l[1], l[2]])].forEach(([k, en, zh]) => Object.entries(b.names || {}).forEach(([e, z]) => { if (en.includes(e) && !zh.includes(z)) F.push([`${i + 1}.${k}`, `The Mandarin name of “${e}” is ${z}.`]); }));
     /* somebody whom the event leaves alone has nobody to talk to */
