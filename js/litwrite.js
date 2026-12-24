@@ -38,7 +38,7 @@ function prompt(b, n, wish, part) {
 Book: ${b.title} ${b.titleZh}, ${b.author}, ${b.year}. ${b.about[0]} The narrator is ${b.cast[b.narrator].name}, who says “I”.
 Rules:
 ${RULE_IDS.map(I.rule).filter(Boolean).map(t => '- ' + t).join('\n')}
-- Exactly 8 scenes. "zh" is natural written Mandarin in Simplified characters, with the full meaning. Take the Mandarin names from the lists below and invent no others. English uses British spelling.
+- Exactly 8 scenes. "zh" is natural written Mandarin in Simplified characters, with the full meaning. Take the Mandarin names from the lists below and invent no others. English uses British spelling and holds no Chinese characters: a name is written in English there. Only the notes may show Chinese characters in the English.
 - "who" and every cast "id" come from the list of people. Everybody who speaks in a scene is in its cast. One person has several ids for different clothes: use only one of them in a scene, the one that fits.
 - Two or three people in a scene, at x 420 and 1180, or at 400, 800 and 1220. "flip" true makes a person on the right look left.
 - "bg" comes from the list of places, and what the text says about the place fits its picture. Take the place that each event below names${spots(b, n) > 3 ? ', and use at least 4 places in the chapter' : ''}.
@@ -61,7 +61,7 @@ ${wish ? 'The teacher also asks: ' + wish : ''}
 /* Words, grammar, questions and the rest, made from the finished text */
 const ending = (b, c, wish) => `This is chapter ${c.n} of ${b.title}, retold for pupils aged 13 to 17 in Malaysia. They are weak in English and strong in Mandarin. Make the learning page for it. ${I.RULE}
 - ${I.rule('litask')}
-- 10 words that really stand in the text, the most useful of its harder words. "ex" is a short sentence of the text with the word in it. "zh" is the Mandarin word that the text uses.
+- 10 words that really stand in the text, the most useful of its harder words. "ex" is a short sentence of the text with the word in it. "zh" is the meaning that a good dictionary gives for the word in this sense, in the same part of speech: an adjective ends in 的, a verb is a verb. Never cut a phrase out of the Mandarin story for it. Wrong: despair = 放弃, expensive = 大方的, coward = 没用的东西. Right: despair = 绝望, expensive = 昂贵的, coward = 胆小鬼.
 - 1 grammar point that the text shows more than once, explained simply in both languages, with 3 examples from the text. "err" is one typical mistake and its correction, in at most 15 words.
 - 7 questions: 5 mcq with 4 options, 1 order with 5 events in the right order, 1 open with a sample answer of 2 or 3 sentences in "opts". "why" is one sentence. English uses British spelling.
 - The synopsis is 2 or 3 easy sentences and does not tell the end. The moral is one plain thought that a pupil could have, and it never commands.
@@ -132,6 +132,7 @@ function faults(b, c) {
   const own1 = nameOf(b), said = [];
   c.scenes.forEach((s, i) => {
     s.prose.forEach((p, j) => { const at = `${i + 1}.p${j + 1}`; if (own1.test(p[0].replace(/“[^”]*”/g, ' ').replace(/(?:name (?:is|was)|I am|call(?:s|ed)? me) [A-Z]\w+(?: [A-Z]\w+)?/g, ' '))) F.push([at, `The narrator is ${b.cast[b.narrator].name}. He or she says “I” or “me” here, and never the name.`]); });
+    [...s.prose.map((p, j) => ['p' + (j + 1), p[0]]), ...s.lines.map((l, j) => ['l' + (j + 1), l[1]])].forEach(([k, en]) => { const z = /[\u4e00-\u9fff]+/.exec(en); if (z) F.push([`${i + 1}.${k}`, `“${z[0]}” stands in the English. Write it in English.`]); });
     /* 时辰 is two hours of old China, 小时 one hour of the West */
     { const old = b.shelf === 'Chinese classics', bad = z => old ? /小时(?!候)/.test(z) : /时辰/.test(z), say = old ? '小时 is a modern word. In old China one hour is 半个时辰, and 一个时辰 is two hours.' : '时辰 belongs to old China and means two hours. Here one hour is 一个小时.'; s.prose.forEach((p, j) => bad(p[1]) && F.push([`${i + 1}.p${j + 1}`, say])); s.lines.forEach((l, j) => bad(l[2]) && F.push([`${i + 1}.l${j + 1}`, say])); }
     if (s.note && /\b(?:later on|(?:next|later|coming) chapters?|later in (?:the|this|our) (?:story|book)|(?:we|you) will (?:soon )?(?:see|learn|meet|find out))\b/i.test(s.note[3])) F.push([`${i + 1}.n`, 'The note tells or promises something of a later chapter. Take that out, and in the Mandarin too.']);
