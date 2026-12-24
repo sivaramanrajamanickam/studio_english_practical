@@ -5,6 +5,7 @@ import '../js/core.js';
 import '../js/ai.js';
 import { callProvider, listModels, PROVIDERS } from './providers.js';
 import { mcp, lesson } from './mcp.js';
+import { planner } from './planner.js';
 import { makeFilm, ownFilm, rawFilm, putPart, setFilm, getPart, dropFilm, filmsOf } from './film.js';
 import { speech, tune } from './audio.js';
 import { runQueue } from './litqueue.js';
@@ -96,6 +97,7 @@ async function route(req, env, ctx) {
   if (p.startsWith('/api/pupil/')) { if (M !== 'GET') throw new Fault(405, 'Pupil screens can only read.'); const [c, ...rest] = p.slice(11).split('/'), k = await classByCode(S, c); if (!k) throw new Fault(404, 'This classroom link is not active. Ask your teacher for the new one.'); const a = await publicClass(env, k, rest); return a instanceof Response ? a : json(a); }
   if (/^\/class\/[a-z0-9]+$/.test(p) && M === 'GET') return page(req, env, '/class.html', { 'x-robots-tag': 'noindex' });
   if (p.startsWith('/mcp/')) return mcp(req, env, p.slice(5), ctx);
+  if (p.startsWith('/planner/')) return planner(req, env, p.slice(9));
   if (OPEN.test(p) && M === 'GET') return page(req, env, p);
   if (M !== 'GET') { const o = req.headers.get('origin'); if (o && o !== u.origin) throw new Fault(403, 'This request came from another site.'); }
   if (p === '/api/login' && M === 'POST') return login(req, env);

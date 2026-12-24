@@ -25,6 +25,10 @@ Never put a key or password in the repository or in a chat.
 
 In **Automatic lessons**, Gemini goes through the weekly plan by itself: one story and one slide deck for each lesson, checked against its topic, the official standards, the level and the Mandarin, and corrected. Comic panels are measured, so that bubbles stay off faces and inside the picture. What still fails is listed under **Needs your eye**. It runs in one open studio tab, goes on from the same place after the tab is closed, and stops with an alert at the ringgit you set or when your Gemini credit runs out. Requests are not limited; only money is. Everything stays a draft.
 
+## Materials planner connection
+
+The teacher's materials planner is a separate Google Apps Script app. `/planner/<private link>` lets Claude start, pause and check its runs (`worker/planner.js`). The planner makes the link under **System Settings**, **Connect Claude**, and checks the key itself. This server stores nothing about it.
+
 ## Run it on your computer
 
 ```
