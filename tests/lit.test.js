@@ -83,5 +83,5 @@ test('the teacher can correct every text of a chapter by hand', () => {
 });
 test('a quotation carries the year of its own story', () => {
   const b = BQ.lit.BOOKS.find(b => b.id === 'blue-cross'), was = b.chapters, c = n => { const x = JSON.parse(JSON.stringify(BQ.lit.BOOKS.find(b => b.id === 'king-arthur').chapters.find(c => c.n === 1))); x.n = n; x.scenes.forEach(s => { s.cast = [['brown', 'idle', 'neutral', 640, 0]]; s.lines.forEach(l => { l[0] = l[0] && 'brown'; }); s.clip = ['From the book', '原著名句', 'a', 'b', 'G. K. Chesterton, 1910', 0]; }); return x; };
-  b.chapters = [c(4), c(12)]; assert.deepEqual([4, 12].map(n => BQ.lit.chapter(b, n).scenes[0].clip[4]), ['G. K. Chesterton, 1910', 'G. K. Chesterton, 1927']); b.chapters = was;
+  b.chapters = [c(4), c(12)]; A.deepEqual([4, 12].map(n => BQ.lit.chapter(b, n).scenes[0].clip[4]), ['G. K. Chesterton, 1910', 'G. K. Chesterton, 1927']); b.chapters = was;
 });
