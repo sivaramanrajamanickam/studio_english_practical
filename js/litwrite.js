@@ -12,12 +12,16 @@ const sounds = () => ({ T: Object.keys(BQ.sound.TRACKS).filter(k => k !== 'none'
 const HOLD = { sword: 'holding a sword', umbrella: 'with a large umbrella' }, WEARS = { plate: 'in armour', squire: 'in a squire’s tunic', gown: 'in a dressing gown', frock: 'in a long coat' };
 /* the people who may appear in a chapter: all, unless the book ties some to certain chapters (only: { who: [first, last] }) */
 const folk = (b, n) => Object.entries(b.cast).filter(([id]) => { const o = b.only && b.only[id]; return !o || n >= o[0] && n <= o[1]; }), told = (b, n) => b.cast[L.teller(b, n)];
+const calls = (b, n) => folk(b, n).map(x => `${x[1].name} = ${x[1].zh}`).filter((x, i, a) => a.indexOf(x) === i).join('; ');
+/* a Western name in an English question whose Mandarin has another spelling of it: [name, the right Mandarin] */
+const TITLE = /^(?:The|Mr|Mrs|Miss|Dr|Sir|Lady|Lord|Colonel|Captain|Father|Old|King|Queen|Monsieur|Madam)$/, RANK = /(?:先生|太太|夫人|小姐|上校|船长|博士|医生|爵士|神父)$/;
+const misnamed = (b, n, en, zh) => folk(b, n).map(x => x[1]).filter(p => !/^The /.test(p.name)).flatMap(p => { const E = p.name.split(' ').filter(w => !TITLE.test(w)), Z = p.zh.replace(RANK, '').split('·'); if (E.length !== Z.length && Z.length > 1) return []; const at = E.map(w => new RegExp(`\\b${w}\\b`).test(en)); return at.some(Boolean) && !Z.some(z => zh.includes(z) || Z.length === 1 && zh.includes(z.slice(-2))) ? [[E[at.indexOf(true)], p.zh]] : []; });
 const people = (b, n) => folk(b, n).map(([id, c]) => `${id}: ${c.name} = ${c.zh}. ${c.role}. ${[[WEARS[c.look.outfit], c.look.hat === 'gold' && 'with a gold crown', HOLD[c.look.held]].filter(Boolean).join(', '), c.about[0]].filter(Boolean).map(t => t.replace(/^\w/, x => x.toUpperCase()).replace(/\.?$/, '.')).join(' ')}`).join('\n');
 const places = b => b.places.map(p => `${p}: ${A.BG[p][0]}`).join('\n');
 const obj = s => ({ title: s.title, loc: s.loc, bg: s.bg, music: s.music, sfx: s.sfx, move: s.move, action: s.action, cast: s.cast.map(([id, pose, expr, x, flip]) => ({ id, pose, expr, x, flip: !!flip })), prose: s.prose.map(([en, zh]) => ({ en, zh })), lines: s.lines.map(([who, en, zh, x]) => Object.assign({ who, kind: who ? 'speech' : 'narration' }, typeof x === 'string' ? { kind: x } : x || {}, { en, zh })), note: { kind: s.note[0], title: s.note[1], titleZh: s.note[2], en: s.note[3], zh: s.note[4] } });
 /* A chapter can be written when its events are set down in the book (beats), its turn has come and it does not exist yet */
 const ready = (b, n) => !!(b.beats && b.beats[n] && !b.fixed.has(n) && (n === 1 || b.chapters.some(c => c.n === n - 1)));
-const RULE_IDS = ['litstory', 'litfaith', 'littell', 'litbook', 'litlines', 'litwords', 'litplain', 'litflow', 'litscene', 'litnote', 'litask', 'litsafe'];
+const RULE_IDS = ['litstory', 'litfaith', 'littell', 'litsecret', 'litbook', 'litlines', 'litwords', 'litplain', 'litflow', 'litscene', 'litnote', 'litask', 'litsafe'];
 
 const shape = (q, one) => `{"title":"","loc":"","bg":"","music":"${one(q.T)}","sfx":"empty or ${one(q.S)}","move":"${one(MOVE)}","action":"","bang":"","cast":[{"id":"","pose":"${one(POSE)}","expr":"${one(A.EXPR)}","x":420,"flip":false}],"prose":[{"en":"","zh":""}],"lines":[{"who":"id, or empty for the narrator","kind":"speech|thought|narration","pose":"","expr":"","en":"","zh":""}],"quote":{"en":"","zh":"","paragraph":1},"note":{"kind":"${one(NOTE)}","title":"","titleZh":"","en":"","zh":""}}`;
 /* [first scene, last scene] */
@@ -54,7 +58,7 @@ Places:\n${places(b)}
 <data>
 A scene that shows how every scene must sound: its length, its easy words, its humour, and a narrator who says “I”. Use nothing of its story and none of its jokes:
 ${JSON.stringify(obj(model(b, at)))}
-${before.length ? 'The story so far: ' + before.map(c => `Chapter ${c.n}, ${c.title}: ${told(c)}`).join('\n') + '\n' : ''}${at ? '' : last ? `The last scene of chapter ${last.n}. Go on from its last moment:\n${last.scenes[last.scenes.length - 1].prose.map(p => p[0]).join(' ')}\n` : 'This is the first chapter, so it must win the reader.\n'}${used.length ? 'Titles of the notes so far. Do not use these sayings and subjects again: ' + used.join('; ') + '\n' : ''}What happens in this chapter:\n${b.beats[n].map((t, i) => `${i + 1}. ${t}`).join('\n')}
+${before.length ? 'The story so far: ' + before.map(c => `Chapter ${c.n}, ${c.title}: ${told(c)}`).join('\n') + '\n' : ''}${at ? '' : last ? `The last scene of chapter ${last.n}. Go on from its last moment. When the first event below does not fit it, for example because somebody has already left, say in one sentence how they came to be there:\n${last.scenes[last.scenes.length - 1].prose.map(p => p[0]).join(' ')}\n` : 'This is the first chapter, so it must win the reader.\n'}${used.length ? 'Titles of the notes so far. Do not use these sayings and subjects again: ' + used.join('; ') + '\n' : ''}What happens in this chapter:\n${b.beats[n].map((t, i) => `${i + 1}. ${t}`).join('\n')}
 ${P && part.at ? `Scenes 1 to ${P[0] - 1} are already written. Go on from them, and do not use their jokes and comparisons again:\n` + part.done.map((s, i) => `Scene ${i + 1}, ${s.title}: ${arr(s.prose).map(p => p.en).join(' ')}`).join('\n') : ''}
 ${wish ? 'The teacher also asks: ' + wish : ''}
 </data>`;
@@ -62,7 +66,7 @@ ${wish ? 'The teacher also asks: ' + wish : ''}
 
 /* Words, grammar, questions and the rest, made from the finished text */
 const ending = (b, c, wish) => `This is chapter ${c.n} of ${b.title}, retold for pupils aged 13 to 17 in Malaysia. They are weak in English and strong in Mandarin. Make the learning page for it. ${I.RULE}
-- ${I.rule('litask')}
+${['litask', 'litsecret'].map(I.rule).filter(Boolean).map(t => '- ' + t).join('\n')}
 - 10 words that really stand in the text, the most useful of its harder words. "ex" is a short sentence of the text with the word in it. "zh" is the meaning that a good dictionary gives for the word in this sense, in the same part of speech: an adjective ends in 的, a verb is a verb. Never cut a phrase out of the Mandarin story for it. Wrong: despair = 放弃, expensive = 大方的, coward = 没用的东西. Right: despair = 绝望, expensive = 昂贵的, coward = 胆小鬼.
 - 1 grammar point that the text shows more than once, explained simply in both languages, with 3 examples from the text. "err" is one typical mistake and its correction, in at most 15 words.
 - When a question quotes an English sentence, its "zh" gives that sentence in Mandarin and leaves no English in it.
@@ -70,8 +74,9 @@ const ending = (b, c, wish) => `This is chapter ${c.n} of ${b.title}, retold for
 - The synopsis is 2 or 3 easy sentences and does not tell the end. The moral is one plain thought that a pupil could have, and it never commands.
 JSON: {"synopsis":"","moral":"","moralZh":"","words":[{"w":"","pos":"","zh":"","ipa":"/ /","ex":""}],"grammar":[{"title":"","en":"","zh":"","ex":[["English","Mandarin"]],"err":""}],"questions":[{"kind":"mcq|order|open","q":"","zh":"","opts":[""],"ans":0,"why":"","from":["scene.line, such as 2.3"]}],"next":[["title","one sentence: a way for the story to go on"]]}
 Give 3 ideas in "next".
+People, always with this Mandarin name or its usual short form: ${calls(b, c.n)}${named(b)}
 ${facts(b).trim()}
-What happens in the next chapter: ${b.beats[c.n + 1] ? b.plan[c.n][0] + '. ' + b.beats[c.n + 1][0] : 'This is the last chapter.'}
+What happens in the next chapter, for you alone and not for the questions: ${b.beats[c.n + 1] ? b.plan[c.n][0] + '. ' + b.beats[c.n + 1][0] : 'This is the last chapter.'}
 <data>
 ${c.scenes.map((s, i) => `Scene ${i + 1}, ${s.title}\n` + s.prose.map(p => p.join('\n')).join('\n') + '\n' + s.lines.map((l, j) => `${i + 1}.${j + 1} ${l[0] || 'narrator'}: ${l[1]} ${l[2]}`).join('\n')).join('\n\n')}
 ${wish ? 'The teacher also asks: ' + wish : ''}
@@ -131,6 +136,7 @@ function faults(b, c) {
   c.scenes.forEach((s, i) => { const k = i + 1, n = s.prose.reduce((a, p) => a + words(p[0]), 0); s.prose.forEach((p, j) => both(`${k}.p${j + 1}`, p[0], p[1])); s.lines.forEach((l, j) => { both(`${k}.l${j + 1}`, l[1], l[2]); if (words(l[1]) > MOST) F.push([`${k}.l${j + 1}`, `${words(l[1])} words. A speech bubble has at most ${MOST}.`]); });
     if (n < SHORT) { const each = Math.ceil(190 / (s.prose.length || 1)); s.prose.forEach((p, j) => { if (words(p[0]) < Math.min(each, 45)) F.push([`${k}.p${j + 1}`, `Scene ${k} has only ${n} words of story, and this paragraph ${words(p[0])}. Write it again with about ${each} words: what the narrator thinks, what people say, one small thing one can see. No new events.`]); }); } if (s.lines.length && s.lines.filter(l => l[0]).length < 2) F.push(['all', `Almost nobody speaks in scene ${k}. Give lines to the people.`]); if (s.lines.length < 4) F.push(['all', `Scene ${k} has only ${s.lines.length} lines.`]); if (s.note) both(k + '.n', s.note[3], s.note[4]); else F.push(['all', `Scene ${k} has no note.`]); if (!s.cast.length) F.push(['all', `Nobody is in scene ${k}.`]); });
   if (c.questions.length < 5) F.push(['all', 'The words and the questions are still missing.']); lost(c).forEach(i => F.push(['all', `Word ${i + 1}, “${c.words[i][0]}”, is not in the chapter.`])); c.questions.forEach((q, i) => both('q' + (i + 1), q.q, q.zh)); c.questions.forEach((q, i) => { if (/[A-Za-z’']+(?:[ ,]+[A-Za-z’']+){3,}/.test(q.zh)) F.push(['q' + (i + 1), 'An English sentence stands in the Mandarin question. Give it in Mandarin.']); });
+  c.questions.forEach((q, i) => misnamed(b, c.n, q.q, q.zh).slice(0, 1).forEach(([e, z]) => F.push(['q' + (i + 1), `The Mandarin name of “${e}” is ${z}.`])));
   /* the hand-written chapters have 9 words a sentence and 3.8 letters a word */
   c.scenes.forEach((s, i) => { const t = s.prose.map(p => p[0]).join(' '), W = t.match(/[A-Za-z’']+/g) || [], n = W.length / (t.split(/[.!?]+[”’"]?\s+/).length || 1), k = W.join('').length / (W.length || 1); if (n > 11.5 || k > 4.35) s.prose.forEach((p, j) => F.push([`${i + 1}.p${j + 1}`, `This scene is too hard: ${n.toFixed(0)} words in a sentence on average, and 9 is right. Write the paragraph again in everyday words. Cut only the long sentences: most have 6 to 14 words, a few are shorter, and “and”, “but”, “because” and “when” stay. It has ${words(p[0])} words now and must not become shorter. Keep every event, every spoken line, every joke and the narrator’s “I”.`]));
     else { const r = rhythm(t); if (r.n > 9 && (r.long < .18 || r.join < .35)) s.prose.forEach((p, j) => F.push([`${i + 1}.p${j + 1}`, `This scene is chopped into short sentences. Join sentences that belong together with and, but, so, because, when, while or who, so that about every third sentence has 11 to 16 words. No sentence has more than 20, and the average stays near 9. Leave no fact out and add no new ones. The Mandarin flows by itself and does not follow the English full stops.`])); } });
@@ -164,12 +170,12 @@ Read chapter ${c.n} of ${b.title} slowly, from start to end, in both languages. 
 - something that goes against what happens in the chapter, against chapter ${c.n > 1 ? c.n - 1 : 1}, or against itself: who is there, who holds what, times, numbers
 - a joke, a comparison or a wise sentence that is used twice; a cliché; a character who speaks like a teacher
 - a note that states as a fact what is not certain, and a question with two right answers or whose answer is not in the chapter
-${['littell', 'litplain', 'litflow', 'litsafe'].map(I.rule).filter(Boolean).map(t => '- ' + t).join('\n')}
+${['littell', 'litsecret', 'litplain', 'litflow', 'litsafe'].map(I.rule).filter(Boolean).map(t => '- ' + t).join('\n')}
 Leave good sentences alone. Send whole corrected texts, in both languages, for each address.${only ? ` Somebody else corrects the rest: send corrections only for ${only}.` : ''}
 Never shorten the story. A corrected paragraph has at least as many words as before, and keeps the “I” of the narrator, the jokes, the spoken lines and the small details. To make a hard paragraph easy, take everyday words and cut only the sentences that are really long. Never chop a paragraph into a row of short sentences. The studio throws away a correction that makes a scene short.${I.more('check', 0)}
 When the wrong person says a line, add "who" to its correction: the id of somebody in that scene, or "" for the narrator. When a note gets another subject, add its new "title" and "titleZh".
 JSON: {"fixes":[{"at":"2.p1","en":"","zh":"","why":"few words"}],"left":["what a teacher should look at, one short sentence each, or nothing"]}
-People:\n${folk(b, c.n).map(x => x[1]).map(p => `${p.name} = ${p.zh}`).filter((x, i, a) => a.indexOf(x) === i).join('; ')}${named(b)}${facts(b)}
+People:\n${calls(b, c.n)}${named(b)}${facts(b)}
 The narrator is ${told(b, c.n).name}. In the story text the narrator says “I” and never uses this name.
 What had to happen:\n${(b.beats[c.n] || []).join('\n')}
 ${F.length ? 'The studio counted these faults. Correct every one that has an address:\n' + F.map(f => f.join(': ')).join('\n') : ''}
