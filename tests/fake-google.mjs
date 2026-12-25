@@ -1,0 +1,19 @@
+/* A small stand-in for Google Apps Script and Drive, so js/drive-backup.js can be tested without a Google account. */
+import vm from 'node:vm'; import crypto from 'node:crypto'; import { readFileSync } from 'node:fs'; import { execFileSync } from 'node:child_process';
+const src = f => readFileSync(new URL('../js/' + f, import.meta.url), 'utf8');
+export function google(address) {
+  let n = 0; const all = new Map(), props = new Map(), timers = [], sent = [], it = L => { let i = 0; return { hasNext: () => i < L.length, next: () => L[i++] }; };
+  const blob = (d, type, name) => { const b = typeof d === 'string' ? Buffer.from(d) : Buffer.from(Uint8Array.from(d)); const o = { b, type, name, getDataAsString: () => b.toString(), getAs: t => { assert(type === 'text/html'); return blob(d, t, name); }, setName: m => { o.name = m; return o; } }; return o; }, assert = x => { if (!x) throw new Error('wrong kind'); };
+  const file = (bl) => { const f = { id: 'f' + ++n, name: bl.name, b: bl.b, isTrashed: () => !!f.gone, setTrashed: x => { f.gone = x; }, getName: () => f.name, getBlob: () => blob(f.b, '', f.name), setContent: t => { if (Buffer.byteLength(t) > 1e7) throw new Error('too big'); f.b = Buffer.from(t); writes.push(f.name); } }; writes.push(f.name); return f; };
+  const folder = name => { const F = { id: 'd' + ++n, name, dirs: [], files: [], isTrashed: () => false, getId: () => F.id, getUrl: () => 'drive:' + F.id, createFolder: m => { const x = folder(m); F.dirs.push(x); return x; }, getFoldersByName: m => it(F.dirs.filter(x => x.name === m)), getFilesByName: m => it(F.files.filter(x => x.name === m)), createFile: b => { const x = file(b); F.files.push(x); return x; } }; all.set(F.id, F); return F; };
+  const writes = [], top = []; let clock = 0; const RealDate = Date;
+  const ctx = vm.createContext({ console: { log() {} }, Date: class extends RealDate { static now() { return RealDate.now() + (clock += ctx.slow || 0); } },
+    ScriptApp: { getProjectTriggers: () => [...timers], deleteTrigger: t => timers.splice(timers.indexOf(t), 1), newTrigger: h => { const t = { h, getHandlerFunction: () => h }, o = { timeBased: () => o, onMonthDay: d => (t.day = d, o), atHour: () => o, after: () => o, create: () => { timers.push(t); } }; return o; } },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) }, PropertiesService: { getScriptProperties: () => ({ getProperty: k => props.get(k) ?? null, setProperty: (k, v) => props.set(k, v), deleteProperty: k => props.delete(k) }) },
+    Utilities: { sleep() {}, newBlob: blob, base64Encode: b => Buffer.from(b).toString('base64'), base64Decode: t => [...new Int8Array(Buffer.from(t, 'base64'))], computeDigest: (a, t) => crypto.createHash('md5').update(t).digest(), DigestAlgorithm: { MD5: 1 }, Charset: { UTF_8: 1 } },
+    DriveApp: { createFolder: m => { const f = folder(m); top.push(f); return f; }, getFolderById: id => { if (!all.has(id)) throw new Error('gone'); return all.get(id); } },
+    UrlFetchApp: { fetch: (u, o) => { sent.push(JSON.parse(o.payload)); const r = execFileSync('curl', ['-s', '--noproxy', '*', '-w', '\\n%{http_code}', '-X', 'POST', '-H', 'content-type: ' + o.contentType, '--data-binary', '@-', u], { input: o.payload, maxBuffer: 1e8 }).toString(), i = r.lastIndexOf('\n'); return { getResponseCode: () => +r.slice(i + 1), getContentText: () => r.slice(0, i) }; } } });
+  vm.runInContext(`const ADDRESS = ${JSON.stringify(address)};\n${src('drive-backup.js')}\n${src('backuplib.js')}`, ctx);
+  const files = () => { const out = {}, walk = (F, p) => { F.files.filter(f => !f.gone).forEach(f => { if (out[p + f.name]) throw new Error('two files called ' + p + f.name); out[p + f.name] = f.b; }); F.dirs.forEach(d => walk(d, p + d.name + '/')); }; top.forEach(F => walk(F, '')); return out; };
+  return { run: f => vm.runInContext(f + '()', ctx), ctx, files, timers, top, sent, writes };
+}

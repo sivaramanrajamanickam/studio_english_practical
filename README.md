@@ -29,6 +29,10 @@ In **Automatic lessons**, Gemini goes through the weekly plan by itself: one sto
 
 The teacher's materials planner is a separate Google Apps Script app. `/planner/<private link>` lets Claude start, pause and check its runs (`worker/planner.js`). The planner makes the link under **System Settings**, **Connect Claude**, and checks the key itself. This server stores nothing about it.
 
+## Backup
+
+Settings and backup has a monthly copy to your own Google Drive (a small script that you paste into Google once), a download button and a restore button. The script holds a private address: do not share it.
+
 ## Run it on your computer
 
 ```

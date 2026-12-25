@@ -52,6 +52,13 @@ All need the teacher's cookie unless marked. Changes must come from the same sit
 | `GET /api/pupil/<code>` and `/items`, `/lesson/<id>`, `/lesson/<id>/clips/<page>` (saved voices and music, from level 3), `/slides/<id>`, `/film/<id>/<n>` (level 6, released clips) | **No sign-in.** Read only, one class, approved work only, teacher notes removed |
 | `/mcp/<token>` | Claude: classes, points, lesson list, slide drafts, themes. Characters, stories and line changes go to `proposals`, which the teacher accepts on Home. It cannot approve, publish, delete or read the AI key |
 
+## Backup
+
+- `js/backup.js` (Settings) makes one zip and restores it. `js/backuplib.js` decides the folder of every item (`Form 1/Week 01/L1002`, `Literature/<book>/Chapter 01`, `Classes and points`, `Settings`, shared voices and pictures) and makes the pages to read. It is shared by the studio, the Worker and the Google script.
+- Every `(data).json` file is `{app, items: [{p: 'collection/id', d}]}`, so restoring does not depend on folder names, and several zips can be read together. By default only missing items go back (`GET /api/list?c=…&keys=1`, then `PUT /api/doc?p=…&restore=1`). With `restore=1` a class keeps its points and gets its old link code back when no other class has it.
+- What the automatic writers are doing (`RUNNING`) is not put back, so an old backup cannot start paid work. `meta/*` (AI key, sign-in, connector addresses) is never in a backup.
+- `js/drive-backup.js` runs in the teacher's own Google account on the 1st of each month. `POST /api/drive` makes its address (`/backup/<secret>`, only the hash is kept, read-only, `worker/backup.js`). It compares each folder's items and save times with `Backup list.json` in Drive, copies only folders that changed, and goes on in a new run when Google's time limit is near.
+
 ## Safety
 
 - The AI key is encrypted (AES-GCM) with a key made from `TEACHER_PASSWORD`.
