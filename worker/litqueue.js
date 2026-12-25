@@ -7,7 +7,7 @@
    All money rules are those of ask(): the monthly limit stops the queue, and so does an empty account. */
 import { db, Fault } from './index.js';
 import { litBook, litWrite } from './mcp.js';
-import { carryOut } from './litopen.js';
+import { carryOut, ORDERS } from './litopen.js';
 const LIT = globalThis.BQ.lit, CTL = 'settings/litqueue', jobPath = id => 'settings/litjob-' + id, SIDE = 3, LOST = 6 * 60e3, MANY = 8, TRIES = 3, UNCHECKED = 'The check has not run yet.';
 const QUIET = 5 * 60e3, REST = 60 * 60e3, RESTS = 3;
 export const STALE = 3;
@@ -75,8 +75,8 @@ export async function queueTool(env, a) {
   else if (act === 'resume_book') { if (!ids.length) throw new Fault(400, 'Name the book.'); for (const id of ids) { const j = await S.get(jobPath(id)); if (j && !busy(j.d, Date.now())) await S.set(jobPath(id), Object.assign(j.d, { stop: false, short: 0, retry: 0, rests: 0, done: 0, tries: 0, wait: 0, why: '', busy: 0 })); } }
   else if (act !== 'read') throw new Fault(400, 'The actions are read, start, pause and resume_book.');
   const c = (await S.get(CTL) || { d: { on: false, books: [] } }).d, M = c.books.length ? await S.many(c.books.map(jobPath)) : {}, now = Date.now();
-  const o = (await S.get('settings/litorder') || { d: null }).d;
-  return { on: !!c.on, why: c.why || '', approved_by_order: o ? { looked_at: o.i, approved: o.opened, waiting_for_teacher: o.later, failed: o.failed, finished: !!o.done } : undefined, books: c.books.map(id => { const j = M[jobPath(id)] || {}; return { book: id, state: done(id, j) ? 'all chapters have a draft' : j.stop ? 'paused itself' : busy(j, now) ? 'working' : c.on ? 'waiting for its turn' : 'waiting', chapter: j.n, step: j.step, failed_tries: j.tries || 0, why: j.why || '', tries_again_at: j.stop && j.retry ? new Date(j.retry).toISOString() : undefined }; }) };
+  const O = await S.many(ORDERS.map(o => o.key)), orders = ORDERS.map(x => [x, O[x.key]]).filter(x => x[1]).map(([x, o]) => ({ books: x.books || 'all', looked_at: o.i, approved: o.opened, waiting_for_teacher: o.later, failed: o.failed, finished: !!o.done }));
+  return { on: !!c.on, why: c.why || '', approved_by_order: orders.length ? orders : undefined, books: c.books.map(id => { const j = M[jobPath(id)] || {}; return { book: id, state: done(id, j) ? 'all chapters have a draft' : j.stop ? 'paused itself' : busy(j, now) ? 'working' : c.on ? 'waiting for its turn' : 'waiting', chapter: j.n, step: j.step, failed_tries: j.tries || 0, why: j.why || '', tries_again_at: j.stop && j.retry ? new Date(j.retry).toISOString() : undefined }; }) };
 }
 /* the same switch through the wish of write_literature_chapter, for a Claude whose tool list is older than literature_queue. It can take back only its own pause:
    every other stop (the teacher's button, the monthly limit, an empty account) writes a new time, and then the mark no longer fits */

@@ -81,3 +81,7 @@ test('the teacher can correct every text of a chapter by hand', () => {
   A.equal(JSON.stringify(c), was, 'the old text stays as it is'); A.deepEqual(r.gone, ['scenes.99.prose.0.0']); A.deepEqual(r.c.scenes[0].prose[0], ['New words.', '新的句子。']); A.equal(r.c.scenes[0].lines[1][0], 'merlin'); A.ok(r.c.scenes[0].lines[1][3].pose); A.equal(r.c.scenes[0].lines[2][0], ''); A.equal(r.c.questions[0].ans, 2); A.equal(r.c.title, 'New title');
   A.deepEqual(E.empty(b, c, { 'scenes.1.prose.0.1': ' ' }).map(x => x[1]), ['Scene 2, Story, paragraph 1 (Mandarin)']);
 });
+test('a quotation carries the year of its own story', () => {
+  const b = BQ.lit.BOOKS.find(b => b.id === 'blue-cross'), was = b.chapters, c = n => { const x = JSON.parse(JSON.stringify(BQ.lit.BOOKS.find(b => b.id === 'king-arthur').chapters.find(c => c.n === 1))); x.n = n; x.scenes.forEach(s => { s.cast = [['brown', 'idle', 'neutral', 640, 0]]; s.lines.forEach(l => { l[0] = l[0] && 'brown'; }); s.clip = ['From the book', '原著名句', 'a', 'b', 'G. K. Chesterton, 1910', 0]; }); return x; };
+  b.chapters = [c(4), c(12)]; assert.deepEqual([4, 12].map(n => BQ.lit.chapter(b, n).scenes[0].clip[4]), ['G. K. Chesterton, 1910', 'G. K. Chesterton, 1927']); b.chapters = was;
+});
