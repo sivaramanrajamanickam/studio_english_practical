@@ -64,3 +64,11 @@ test('Quality rules for Gemini: a hand-written model, no shorter scenes, small t
   const n1 = BQ.core.clone(c); n1.scenes[0].note = ['words', 'A', '一诺千金', 'People say 一诺千金.', '“一诺千金”。']; A.equal(W.apply(n1, { fixes: [{ at: '1.n', en: 'People say 言而有信 too.', zh: '“言而有信”。' }] }, true).c.scenes[0].note[2], '言而有信');
   A.deepEqual(W.readJSON('[{"title":"a\nb"},{"title":"c"},]').scenes.map(s => s.title), ['a b', 'c']); A.ok(long);
 });
+require('../js/litedit.js');
+test('the teacher can correct every text of a chapter by hand', () => {
+  const E = BQ.lit.edit, b = BQ.lit.BOOKS.find(b => b.id === 'king-arthur'), c = b.chapters.find(c => c.n === 1), F = E.form(b, c), P = F.flatMap(([, R]) => R.flatMap(r => r.cells.map(k => k[0])));
+  P.forEach(p => A.equal(typeof E.at(c, p), 'string', p)); A.equal(new Set(P).size, P.length); A.equal(F.filter(x => x[0].startsWith('Scene')).length, c.scenes.length);
+  const was = JSON.stringify(c), r = E.change(c, { 'scenes.0.prose.0.0': ' New words. ', 'scenes.0.prose.0.1': '新的句子。', 'scenes.0.lines.1.0': 'merlin', 'scenes.0.lines.2.0': '', 'questions.0.ans': 2, title: 'New title', 'scenes.99.prose.0.0': 'x' });
+  A.equal(JSON.stringify(c), was, 'the old text stays as it is'); A.deepEqual(r.gone, ['scenes.99.prose.0.0']); A.deepEqual(r.c.scenes[0].prose[0], ['New words.', '新的句子。']); A.equal(r.c.scenes[0].lines[1][0], 'merlin'); A.ok(r.c.scenes[0].lines[1][3].pose); A.equal(r.c.scenes[0].lines[2][0], ''); A.equal(r.c.questions[0].ans, 2); A.equal(r.c.title, 'New title');
+  A.deepEqual(E.empty(b, c, { 'scenes.1.prose.0.1': ' ' }).map(x => x[1]), ['Scene 2, Story, paragraph 1 (Mandarin)']);
+});
