@@ -8,7 +8,11 @@ function doPost(e) {
   return ContentService.createTextOutput(typeof r === 'string' ? r : JSON.stringify(r)).setMimeType(ContentService.MimeType.TEXT);
 }
 function filmKey_() { return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, ADDRESS.split('/').pop(), Utilities.Charset.UTF_8)).replace(/=+$/, ''); }
-function sub_(F, name) { const it = F.getFoldersByName(name); while (it.hasNext()) { const f = it.next(); if (!f.isTrashed()) return f; } return F.createFolder(name); }
+/* several pieces arrive at the same time, and they must all find the same folder: one at a time, and its id is remembered */
+function sub_(F, name) {
+  const P = PropertiesService.getScriptProperties(), key = F.getId() + '/' + name, known = () => { const id = P.getProperty(key); if (id) try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { /* made again below */ } return null; }, was = known(); if (was) return was;
+  const lock = LockService.getUserLock(); lock.waitLock(30000); try { let f = known(); if (!f) { const it = F.getFoldersByName(name); while (!f && it.hasNext()) { const x = it.next(); if (!x.isTrashed()) f = x; } f = f || F.createFolder(name); P.setProperty(key, f.getId()); } return f; } finally { lock.releaseLock(); }
+}
 function films_() { return sub_(root_(PropertiesService.getScriptProperties()), FILMS); }
 function mine_(id) { const f = DriveApp.getFileById(id); if (f.getDescription() !== MARKED) throw new Error('This file is not a film of the studio.'); return f; }
 function keepFilm_(q, blob) { const F = sub_(films_(), q.folder), f = F.createFile(blob.setName(q.name)); f.setDescription(MARKED); return { ok: { file: f.getId(), url: f.getUrl(), size: f.getSize(), folder: F.getUrl() } }; }
