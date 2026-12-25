@@ -10,6 +10,7 @@ Plain JavaScript, no build step. `worker/` runs on Cloudflare. `js/` runs in the
 | `js/player.js` | The six levels, words, act it out, quiz and battle |
 | `js/app.js`, `js/project.js` | The teacher's studio |
 | `js/ai.js` | Prompts, spending limits, cleaning of AI answers |
+| `js/movie.js`, `js/moviestudio.js`, `js/drive-video.js`, `worker/movie.js` | Video Animation: the plan of a film, its page, the script in the teacher's Google account, and the server |
 | `js/store.js` | Saved data: the server, a claude.ai page, or this browser |
 | `js/class.js`, `js/points.js` | Class screen and phone screen |
 | `js/slides.js`, `js/slidemaker.js`, `js/decks/` | Slide player, generator and samples |
@@ -32,6 +33,7 @@ One table: `docs(path TEXT PRIMARY KEY, coll TEXT, data TEXT, rev INTEGER, at IN
 | `classes/<id>` | Name, form, points, log, classroom code, `week`, `from` (points count from this week), `open` (opened early) |
 | `characters`, `resources`, `texts`, `images`, `audio` | Characters, references and uploads |
 | `films/<id>` | Paid clips: price, state, released or not. The video itself is in the table `films`, in pieces |
+| `movies/<id>`, `reels/<id>` | Films of Video Animation: the plan with `classes` and `pub` (what those classes see), and a small record for each video with its Drive file. The videos are only in Google Drive |
 | `usage/<month>`, `settings/studio`, `log` | Request counts, limits and level points, activity |
 | `meta/*` | Encrypted AI key, sign-in attempts, classroom codes. The browser API cannot read these |
 
@@ -47,6 +49,7 @@ All need the teacher's cookie unless marked. Changes must come from the same sit
 | `POST /api/now {id, kind, item}`, `/api/code {id}` | Choose what the class screen shows. Replace the classroom link |
 | `POST /api/ai`, `/api/provider`, `/api/models` | AI requests. The key goes in and never comes out |
 | `POST /api/film`, `/api/film/own` (a video the teacher uploads, free), `/api/film/set`, `GET, PUT /api/film/<id>/<n>`, `GET /api/film/<id>/raw` | Paid clips (Gemini Omni). The caller must send the agreed price, and the monthly ringgit maximum is checked first (`moneyGate` in `js/ai.js`, where all prices are) |
+| `POST /api/movie/connect {url}`, `/clip`, `/own`, `/save`, `/allow {id, classes, pk}`, `GET, PUT /api/movie/<video>/<n>` | Video Animation. `clip` needs the agreed price and a working Drive connection. Only `allow` changes who may watch; an ordinary save cannot |
 | `POST /api/speech`, `/api/tune` | Optional Google voices and music (`worker/audio.js`). They count toward the same monthly maximum. Google's answer passes straight to the browser, which shrinks it to MP3 (`vendor/lamejs.js`, LGPL) and saves it once under `audio/` |
 | `POST /api/claude` | Create or remove the private Claude address |
 | `GET /api/pupil/<code>` and `/items`, `/lesson/<id>`, `/lesson/<id>/clips/<page>` (saved voices and music, from level 3), `/slides/<id>`, `/film/<id>/<n>` (level 6, released clips) | **No sign-in.** Read only, one class, approved work only, teacher notes removed |
@@ -86,6 +89,15 @@ All need the teacher's cookie unless marked. Changes must come from the same sit
 - Hard words: `js/level.js` counts them by form (`MOST`). Too many are sent to the check with their line numbers; far too many mean a new story.
 - `settings/auto`: `only` limits a run to a few lessons (a trial), `again` lists lessons to make again.
 - Writing guide: node type `guide` (`kind, zh, task, steps, phrases, model, check`), wanted when `BQ.writes(lesson)`. `BQ.ai.CLASSICS` lists the old, copyright-free stories whose ideas may be used; three are offered for each lesson.
+
+## Video Animation
+
+- A film is a plan of scenes made from approved lessons, chapters of one book, or other material. `BQ.movie.prompt` is what the director (Gemini or Claude) reads, with the rules of the group Films in the Guide for Gemini. `BQ.movie.clean` keeps only scenes, people and places that belong to the source. `BQ.movie.pack` turns the plan into an ordinary pupil copy.
+- `how: comic` is the animated comic of the player and costs nothing. It can also be recorded in the browser. `how: video` is one paid clip for each scene, starting from the drawn picture.
+- Drive: `js/drive-video.js` is a second file in the same Google script as the monthly backup, published as a web app. The studio calls it with a key that is the hash of the backup address (`meta/drive`), and its address is in `meta/filmdrive`. For a paid clip the script fetches it from `/backup/<token>` with `{reel}`, so the video goes from Google to Drive without the database or the browser. Setting up the backup again changes the key, so the first file of the script must then be pasted again.
+- The Drive files stay private. A class gets the pieces through the server, which checks `classes` each time.
+- Claude has `list_animations`, `animation_sources` and `save_animation_plan`: plans only, no paid clip and no permission for a class.
+- Tests: `npm run test:movie` with `tests/fake-script.mjs` as the Google script.
 
 ## Literature
 

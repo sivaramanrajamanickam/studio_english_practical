@@ -49,7 +49,7 @@ app.ai = async (task, prompt, o) => { // returns null when it failed or was stop
 app.aiReady = () => ai.sample !== false && !D.set.stopAI;
 
 /* ---------- navigation and drawing ---------- */
-const NAV = [['home', 'Home'], 0, [1, 'Form 1'], [2, 'Form 2'], [3, 'Form 3'], [4, 'Form 4'], [5, 'Form 5'], 0, ['lit', 'Literature'], 0, ['auto', 'Automatic lessons'], ['guide', 'Guide for Gemini'], ['slides', 'Slide maker'], ['links', 'Class links'], ['classes', 'Classes and points'], ['packs', 'Published lessons'], ['library', 'Reference library'], ['chars', 'Characters'], ['cur', 'Curriculum'], 0, ['use', 'Usage and limits'], ['set', 'Settings and backup'], ['help', 'Help']];
+const NAV = [['home', 'Home'], 0, [1, 'Form 1'], [2, 'Form 2'], [3, 'Form 3'], [4, 'Form 4'], [5, 'Form 5'], 0, ['lit', 'Literature'], ['movies', 'Video Animation'], 0, ['auto', 'Automatic lessons'], ['guide', 'Guide for Gemini'], ['slides', 'Slide maker'], ['links', 'Class links'], ['classes', 'Classes and points'], ['packs', 'Published lessons'], ['library', 'Reference library'], ['chars', 'Characters'], ['cur', 'Curriculum'], 0, ['use', 'Usage and limits'], ['set', 'Settings and backup'], ['help', 'Help']];
 app.go = async (view, o) => { if (app.leave) await app.leave(view, o); $('#drawer').hidden = true; Object.assign(S, { view, sel: '' }, o); if (view === 'form' && !(o && o.q)) S.q = ''; app.render(); $('main').scrollTop = 0; };
 app.chrome = () => chrome();
 function chrome() {

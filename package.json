@@ -6,9 +6,10 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --test tests/core.test.js tests/lit.test.js && node tests/slides.test.js && node tests/slidemaker.test.js",
-    "dev:test": "wrangler dev --port 8788 --var TEACHER_PASSWORD:test-password-123 --var TEST_AI_BASE:http://127.0.0.1:8799",
+    "test": "node --test tests/core.test.js tests/lit.test.js tests/movieplan.test.js && node tests/slides.test.js && node tests/slidemaker.test.js",
+    "dev:test": "wrangler dev --port 8788 --var TEACHER_PASSWORD:test-password-123 --var TEST_AI_BASE:http://127.0.0.1:8799 --var TEST_PLANNER_BASE:http://127.0.0.1:8797",
     "test:server": "node --test tests/hosted.test.mjs tests/backup.test.mjs",
+    "test:movie": "node --test tests/movie.test.mjs",
     "test:planner": "node --test tests/planner.test.mjs"
   },
   "devDependencies": {
