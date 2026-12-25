@@ -315,5 +315,11 @@ function award(cls, pts, why, needs) { // returns {cls, from, to}; points never 
   return { from, to, cls: Object.assign({}, cls, { points: p, level: to, log: [{ at: Date.now(), pts, why: why || '', p, from, to }].concat(cls.log || []).slice(0, 200) }) };
 }
 const stepLevel = (cls, dir, needs) => { const cur = levelFor(cls.points || 0, needs), t = Math.max(1, Math.min(6, cur + dir)), N = i => needs && needs[i] != null ? needs[i] : LEVELS[i].need; return N(t - 1) - (cls.points || 0); };
-BQ.core = { clone, hash, uid, TYPES, partHash, hasWord, Graph, MAKE, AUTO, enSec, zhSec, frames, feel, comicPages, cues, refresh, impact, sync, complete, fromScript, addWords, addGram, addQs, STAGES, stageStatus, contentHash, nextSteps, PLAN, quality, langHash, clipIds, pack, subtitles, TITLE, LEVELS, levelFor, award, stepLevel, lineIds, trOf, byLine, byScene };
+/* Approved work is grey for a class until two things are true: the teacher has chosen its week, and the class has the points for it.
+   A lesson and its slides share one place in the weekly plan, which has three lessons a week. A Literature chapter has its place in its book and needs points only.
+   per: points for each next one (0: points do not matter). cls.week: the week the teacher chose. cls.from: points are counted from this week on. cls.open: opened early by the teacher. */
+const PER = 5, lockKey = x => x.lesson || x.id, placeOf = x => { const m = /^L\d(\d{3})$/.exec(lockKey(x) || ''); return m ? +m[1] : 0; }, weekOf = x => x.lit ? 0 : placeOf(x) ? Math.ceil(placeOf(x) / 3) : +x.week || 0;
+const needOf = (cls, x, per) => { const p = per == null ? PER : per, n = placeOf(x); return x.lit ? Math.max(0, (+x.lit.n || 1) - 1) * p : n ? Math.max(0, n - 1 - ((cls.from || 1) - 1) * 3) * p : 0; };
+const lockOf = (cls, x, per) => (cls.open || []).includes(lockKey(x)) ? '' : weekOf(x) > (cls.week || 1) ? 'week' : (cls.points || 0) < needOf(cls, x, per) ? 'points' : '', isOpen = (cls, x, per) => !lockOf(cls, x, per);
+BQ.core = { PER, lockKey, weekOf, needOf, lockOf, isOpen, clone, hash, uid, TYPES, partHash, hasWord, Graph, MAKE, AUTO, enSec, zhSec, frames, feel, comicPages, cues, refresh, impact, sync, complete, fromScript, addWords, addGram, addQs, STAGES, stageStatus, contentHash, nextSteps, PLAN, quality, langHash, clipIds, pack, subtitles, TITLE, LEVELS, levelFor, award, stepLevel, lineIds, trOf, byLine, byScene };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

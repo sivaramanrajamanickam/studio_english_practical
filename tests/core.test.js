@@ -176,3 +176,10 @@ test('a renamed story keeps its new title, and late slides join the row of their
   const a = { id: 'L1001', pid: 'p', rm: .5, notes: ['x'], fail: 'incomplete' }, b = { id: 'L1002', pid: 'q', deck: 1, rm: 1, notes: [] }, L = BQ.auto.logged([b, a], { id: 'L1001', deck: 1, rm: .3, at: 9, notes: ['y'] });
   A.equal(L.length, 2); A.equal(L[0].pid, 'p'); A.equal(L[0].late, 1); A.equal(L[0].rm, .8); A.equal(L[0].fail, ''); A.equal(BQ.auto.logged([b], { id: 'L1002', deck: 1, rm: .1, at: 9, notes: [] }).length, 2);
 });
+
+test('approved work waits for its week and for the points of the class', () => {
+  const x = id => ({ id }), c = o => Object.assign({ points: 0, week: 1, from: 1 }, o); A.equal(K.weekOf(x('L2001')), 1); A.equal(K.weekOf(x('L5012')), 4); A.equal(K.weekOf({ id: 'p1', lesson: 'L1004' }), 2); A.equal(K.weekOf({ id: 'p1', week: 3 }), 3);
+  A.equal(K.lockOf(c(), x('L2001')), ''); A.equal(K.lockOf(c(), x('L2002')), 'points'); A.equal(K.lockOf(c({ points: 5 }), x('L2002')), ''); A.equal(K.lockOf(c({ points: 99 }), x('L2004')), 'week'); A.equal(K.lockOf(c({ points: 14, week: 2 }), x('L2004')), 'points'); A.equal(K.lockOf(c({ points: 15, week: 2 }), x('L2004')), '');
+  A.equal(K.lockOf(c({ week: 2 }), x('L2006'), 0), '', '0 leaves only the week'); A.equal(K.lockOf(c({ week: 5, from: 5 }), x('L2013')), '', 'counted from the week a class starts'); A.equal(K.lockOf(c({ open: ['L2009'] }), { id: 'p', lesson: 'L2009' }), '', 'the story and its slides open together');
+  const l = n => ({ id: 'lit-b-' + n, form: 0, lit: { book: 'b', n } }); A.equal(K.lockOf(c(), l(1)), ''); A.equal(K.lockOf(c({ points: 9 }), l(3)), 'points'); A.equal(K.lockOf(c({ points: 10 }), l(3)), '');
+});

@@ -29,7 +29,7 @@ One table: `docs(path TEXT PRIMARY KEY, coll TEXT, data TEXT, rev INTEGER, at IN
 | `history/<id>`, `snaps/<id>` | Older versions |
 | `packages/<id>`, `packs/<id>` | Library card, and the approved pupil copy |
 | `decks/<lesson>` | Slides: `deck` (approved), `draft`, `old` |
-| `classes/<id>` | Name, form, points, log, classroom code |
+| `classes/<id>` | Name, form, points, log, classroom code, `week`, `from` (points count from this week), `open` (opened early) |
 | `characters`, `resources`, `texts`, `images`, `audio` | Characters, references and uploads |
 | `films/<id>` | Paid clips: price, state, released or not. The video itself is in the table `films`, in pieces |
 | `usage/<month>`, `settings/studio`, `log` | Request counts, limits and level points, activity |
@@ -58,6 +58,7 @@ All need the teacher's cookie unless marked. Changes must come from the same sit
 - Limits are checked on the server before each request is sent, and a failed request still counts.
 - AI answers are cut down to known places, poses, codes and shapes. A curriculum code that is not in the official list is removed.
 - Points belong to whole classes. No pupil names are stored.
+- Approved work is grey for a class until the teacher has chosen its week and the class has the points (`lockOf` in `js/core.js`, enforced by the server for lessons, voices, slides and videos). Lesson n of the year needs (n − 1) × `per` points, counted from the class's `from` week; Literature chapter n needs (n − 1) × `per` and no week. `per` is in `settings/studio`, 5 by default. Showing a locked lesson from the phone opens it for that class. Routes: `POST /api/week {id, week, all, from}`, `/api/open {id, key, on}`, `/api/per {per}`.
 
 ## Story book, comic frames and movement
 
