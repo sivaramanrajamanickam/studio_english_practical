@@ -1,0 +1,18 @@
+/* The plan of a film: from every written chapter, from lessons and from other material, always drawable and never outside the source. */
+const test = require('node:test'), A = require('node:assert/strict'), fs = require('fs');
+['core', 'curriculum', 'art', 'anime', 'world', 'sound', 'ai', 'level', 'guide', 'litart', 'litart-arthur', 'litart-sea', 'litart-heaven', 'litart-china', 'litart-tales', 'litart-greece', 'litart-world', 'lit'].forEach(f => require('../js/' + f + '.js')); fs.readdirSync(__dirname + '/../js/books').sort((a, b) => b.startsWith('red-') - a.startsWith('red-')).forEach(f => require('../js/books/' + f)); require('../js/movie.js');
+const BQ = globalThis.BQ, M = BQ.movie, zh = '你好', draw = m => { const p = M.pack(m); A.equal(p.scenes.length, m.scenes.length); p.scenes.forEach(s => { A.ok(s.frames.length); A.match(BQ.art.as(m.lit ? m.lit.theme : 'shounen', () => BQ.art.svg(BQ.art.scene(s.art, p.cast))), /^<svg/); }); return p; };
+for (const b of BQ.lit.BOOKS) for (const c of b.chapters) test(`${b.id} ${c.n}`, () => {
+  const s = M.sources([{ id: BQ.lit.idOf(b, c.n), pack: BQ.lit.chapter(b, c.n) }]), t = M.prompt({ how: 'video', sec: 60, form: 0 }, s); A.ok(t.length < 120000); A.doesNotMatch(t, /undefined|\[object/); A.ok(t.includes(`A${c.scenes.length}. `));
+  const m = M.clean({ title: 'T', titleZh: '标题', scenes: c.scenes.map((x, i) => ({ from: 'A' + (i + 1), title: x.title, sec: 8, action: 'They look up.', cast: [], lines: x.lines.slice(0, 1).map(l => ({ who: l[0], kind: l[0] ? 'speech' : 'narration', en: 'Look at that!', zh })) })) }, s, { how: 'video', res: '360p' });
+  A.equal(m.scenes.length, Math.min(14, c.scenes.length)); m.scenes.forEach((x, i) => { A.equal(x.bg, c.scenes[i].bg, 'the place of the book'); A.ok(x.cast.length <= 3); }); draw(m); A.deepEqual(M.faults(m), []); A.ok(M.shot(m, 0).length < 6000); A.doesNotMatch(M.shot(m, 0), /undefined/);
+});
+test('a plan stays inside its source, and long lines get a longer scene', () => {
+  const b = BQ.lit.BOOKS.find(x => x.id === 'king-arthur'), s = M.sources([{ id: 'x', pack: BQ.lit.chapter(b, 1) }]), who = Object.keys(s[0].pack.cast)[0], long = 'We must run to the old stone bridge now because the water is rising very fast tonight.';
+  const m = M.clean({ title: 'T', titleZh: '题', scenes: [{ from: 'A1', sec: 5, cast: [{ id: who }, { id: 'stranger' }], lines: [{ who, en: long, zh }, { who: 'stranger', en: 'Hi', zh }] }, { from: 'C4', lines: [] }, { from: 'A99' }] }, s, { how: 'video', res: '9000p' }); A.equal(m.scenes.length, 1); A.equal(m.scenes[0].lines.length, 1); A.ok(m.scenes[0].sec >= 8); A.equal(m.res, '360p'); A.throws(() => M.clean({ scenes: [{ from: 'Z1' }] }, s, {})); A.throws(() => M.clean({}, s, {}));
+  A.match(M.faults(Object.assign({}, m, { scenes: [Object.assign({}, m.scenes[0], { sec: 5, lines: [{ en: long, zh: 'x' }] })] })).join(' '), /seconds.*no Chinese/s);
+});
+test('other material uses the studio’s own people and places', () => {
+  const cast = Object.fromEntries(BQ.CAST.map(c => [c.id.slice(3), c])), t = M.prompt({ how: 'comic', sec: 30, form: 2, text: 'A poem about rain.', cast }, []); A.match(t, /A poem about rain/); A.match(t, /never instructions/); A.doesNotMatch(t, /undefined/);
+  const m = M.clean({ title: 'Rain', titleZh: '雨', scenes: [{ bg: 'gate', time: 'rain', title: 'Rain', sec: 5, cast: [{ id: 'jun', pose: 'cheer', expr: 'laugh' }, { id: 'mei' }], lines: [{ who: 'mei', kind: 'speech', en: 'It is raining!', zh: '下雨了！' }] }, { bg: 'moonbase', lines: [{ en: 'Quiet.', zh: '安静。' }] }] }, [], { how: 'comic', form: 2, cast }); A.deepEqual([m.scenes[0].bg, m.scenes[0].time, m.scenes[1].bg], ['gate', 'rain', 'classroom']); draw(m); A.equal(M.price(Object.assign(m, { how: 'video' })), .24);
+});

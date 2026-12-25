@@ -23,7 +23,7 @@ BQ.guide = { get, extra, load, set: x => { G = Object.assign(NEW(), x || {}); } 
 if (!app || !app.views || !app.btn) return;
 
 const { views: V, act, chg, btn, opts, toast } = app, h = BQ.art.esc;
-const GROUPS = ['Stories', 'Words and level', 'English and Mandarin', 'Comics', 'Writing guides', 'DSKP', 'Slides', 'Literature'];
+const GROUPS = ['Stories', 'Words and level', 'English and Mandarin', 'Comics', 'Writing guides', 'DSKP', 'Slides', 'Literature', 'Films'];
 V.guide = () => {
   const box = r => { const [id, , title] = r, on = !G.off.includes(id), edited = !!G.text[id]; return `<div class="stack"><div class="row">${fixed(id) ? `<b>${h(title)}</b>` : `<label class="ck"><input type="checkbox" id="gon-${id}" data-c="guideon" data-id="${id}" ${on ? 'checked' : ''}> <b>${h(title)}</b></label>`}${edited ? '<span class="tag">Changed by you</span>' : ''}<span class="sp"></span>${edited ? btn('Put back the first text', 'guideback', { id }, 'link s') : ''}</div><textarea id="gt-${id}" aria-label="${h(title)}" rows="${Math.min(7, 2 + Math.floor(get(id).length / 130))}" data-c="guidetext" data-id="${id}" ${on || fixed(id) ? '' : 'disabled'}>${h(G.text[id] || std(id))}</textarea></div>`; };
   const L = learnt();

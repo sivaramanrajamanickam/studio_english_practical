@@ -11,7 +11,7 @@ function placer(P, books) {
   const dir = Object.fromEntries(P.map(p => [p.id, lessonDir(p.lesson) || `Form ${+p.form || 0}/Other lessons/${safe(p.title)}`])), ids = Object.keys(dir).sort((a, b) => b.length - a.length), of = id => dir[id] || dir[ids.find(p => id.startsWith(p + '_'))];
   return (c, id) => { const L = /^lit(?:raw|part|job)?-([a-z-]+?)-(\d+)$/.exec(id); if (L && /^(settings|packs|packages|snaps|history|films)$/.test(c)) return `Literature/${safe(books[L[1]] || L[1])}/Chapter ${z2(L[2])}`;
     if (c === 'decks') return lessonDir(id) || 'Other/Slides'; if (['projects', 'graphs', 'history', 'snaps', 'packs', 'packages', 'films'].includes(c)) return of(id) || 'Other/Lessons that were deleted';
-    return { classes: 'Classes and points', resources: 'Reference library', texts: 'Reference library', audio: 'Shared voices and music', images: 'Shared pictures', characters: 'Characters and themes', themes: 'Characters and themes' }[c] || 'Settings'; };
+    return { classes: 'Classes and points', movies: 'Video Animation plans', reels: 'Video Animation plans', resources: 'Reference library', texts: 'Reference library', audio: 'Shared voices and music', images: 'Shared pictures', characters: 'Characters and themes', themes: 'Characters and themes' }[c] || 'Settings'; };
 }
 /* pages to read */
 const page = (t, b) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>${h(t)}</title><style>body{font:17px/1.6 'Trebuchet MS','Noto Sans SC','Microsoft YaHei',sans-serif;max-width:860px;margin:30px auto;padding:0 20px;color:#1d1733}h1,h2{line-height:1.25}.z{color:#8a1c3c}li{margin:6px 0}table{border-collapse:collapse}td,th{border:1px solid #bbb;padding:6px 10px;text-align:left}</style><h1>${h(t)}</h1>${b}</html>`;
