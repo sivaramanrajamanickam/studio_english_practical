@@ -204,7 +204,7 @@ L.write = { PARTS, REST, ready, prompt, ending, finish, clean, faults, review, r
 /* ---------- in the studio ---------- */
 const app = BQ.app; if (!app || !app.views) return; const { S, D, act, toast, ask, dialog, opts } = app, h = A.esc, path = (b, n) => `settings/lit-${b.id}-${n}`; let loaded = false;
 const drafts = L.drafts = {};
-L.load = async () => { if (loaded) return; loaded = true; try { for (const b of L.BOOKS) for (const k of Object.keys(b.beats || {})) if (!b.fixed.has(+k)) { const d = await app.get(path(b, k)); if (d && d.c) { put(b, d.c); drafts[L.idOf(b, +k)] = d; } } L.queue = await app.get('settings/litqueue'); app.render(); } catch (e) { loaded = false; console.warn(e); } };
+L.load = async () => { if (loaded) return; loaded = true; try { for (const b of L.BOOKS) for (const k of new Set([...b.fixed, ...Object.keys(b.beats || {}).map(Number)])) { const d = await app.get(path(b, k)); /* a chapter written by hand has a saved text only when the teacher corrected it */ if (d && d.c) { put(b, d.c); if (!b.fixed.has(k)) drafts[L.idOf(b, k)] = d; } } L.queue = await app.get('settings/litqueue'); app.render(); } catch (e) { loaded = false; console.warn(e); } };
 /* the queue on the server (worker/litqueue.js): the teacher sees it on the shelf and can stop it */
 const queued = b => L.queue && L.queue.on && L.queue.books.includes(b.id);
 L.queueCard = () => { const q = L.queue; if (!q || !(q.books || []).length) return ''; const names = q.books.map(id => (L.BOOKS.find(b => b.id === id) || {}).title).filter(Boolean).join(', ');
