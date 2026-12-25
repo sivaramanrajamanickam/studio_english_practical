@@ -4,6 +4,9 @@
    which checks the permission each time, so the Drive files stay private. */
 import '../js/core.js';
 import '../js/ai.js';
+import '../js/art.js';
+import '../js/sound.js';
+import '../js/movie.js';
 import { Fault, db } from './index.js';
 import { google, money, generate, fetchClip } from './film.js';
 const AI = globalThis.BQ.ai, OK = /^[\w-]{1,60}$/, REEL = /^[\w.-]{3,140}$/, PIECE = 3000000, MAX = 24e6;
@@ -28,11 +31,11 @@ export const driveOf = async env => { const w = await db(env).get('meta/filmdriv
 const folder = (m, id) => `${String(m.title || 'Film').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)} (${id.slice(-5)})`;
 const named = (r, m) => { const i = m.scenes.findIndex(s => s.id === r.scene); return `${r.scene === 'all' ? 'Moving comic' : `Scene ${String(i + 1).padStart(2, '0')}`} ${r.id.split('.').pop()}.${r.mime === 'video/webm' ? 'webm' : 'mp4'}`; };
 const start = async (env, b, extra) => { const id = String(b.movie || ''), m = await one(env, id); if (b.scene !== 'all' && !m.scenes.some(s => s.id === b.scene)) throw new Fault(404, 'That scene is not in the film any more.'); const rid = `${id}.${b.scene}.${Date.now().toString(36)}`; return { m, rid, r: Object.assign({ movie: id, scene: b.scene, at: Date.now(), mime: 'video/mp4', cost: 0 }, extra) }; };
-/* {movie, scene, sec, res, price, prompt, image}: the price was shown and agreed */
+/* {movie, scene, sec, res, price, prompt, image, first}: first is the last picture of the scene before, when the film goes straight on. The price was shown and agreed */
 export async function makeReel(env, b) {
-  const p = await google(env), S = db(env), sec = +b.sec, res = String(b.res), cost = AI.filmCost(sec, res), text = String(b.prompt || '').trim(), image = String(b.image || ''); if (!cost) throw new Fault(400, 'Choose a length and a picture size from the list.'); if (+b.price !== cost) throw new Fault(409, 'The price has changed. Reload the studio and look again.'); if (text.length < 20 || text.length > 15000 || !/^[\w+/=]{100,2800000}$/.test(image)) throw new Fault(400, 'The description or the starting picture cannot be used.');
-  const { rid, r } = await start(env, b, { sec, res, cost, state: 'making' }); await told(await drive(env, 'hello')); // no money is spent on a clip that could not be kept
-  let usage = await money(env, 'films', cost, 'film'); await S.set('reels/' + rid, r); let c; try { c = await generate(env, p, { sec, res, text, image }); } catch (e) { if (e.refund) { usage = await money(env, 'films', -cost); await S.del('reels/' + rid); } else { r.state = 'failed'; await S.set('reels/' + rid, r); } throw e; }
+  const p = await google(env), S = db(env), sec = +b.sec, res = String(b.res), cost = AI.filmCost(sec, res), text = String(b.prompt || '').trim(), image = String(b.image || ''), first = String(b.first || ''); if (!cost) throw new Fault(400, 'Choose a length and a picture size from the list.'); if (+b.price !== cost) throw new Fault(409, 'The price has changed. Reload the studio and look again.'); if (text.length < 20 || text.length > 15000 || !/^[\w+/=]{100,2800000}$/.test(image) || first && !/^[\w+/=]{100,2800000}$/.test(first)) throw new Fault(400, 'The description or the starting picture cannot be used.');
+  const { rid, r } = await start(env, b, { sec, res, cost, dry: true, state: 'making' }); await told(await drive(env, 'hello')); // no money is spent on a clip that could not be kept
+  let usage = await money(env, 'films', cost, 'film'); await S.set('reels/' + rid, r); let c; try { c = await generate(env, p, { sec, res, text, image, first }); } catch (e) { if (e.refund) { usage = await money(env, 'films', -cost); await S.del('reels/' + rid); } else { r.state = 'failed'; await S.set('reels/' + rid, r); } throw e; }
   Object.assign(r, { state: 'made', google: c.file || '', mime: c.mime }); await S.set('reels/' + rid, r); return { id: rid, reel: r, usage, data: c.file ? undefined : c.data };
 }
 /* a video from the teacher's computer, or the moving comic that the browser recorded: free */
@@ -51,8 +54,8 @@ export async function readReel(env, id, n) { const r = await reel(env, id); if (
 /* {id, classes, pk, clips}: what these classes may watch, as it is now. Later changes of the plan do not reach them until the teacher allows it again. No classes: nobody. */
 export async function allow(env, b) {
   const S = db(env), id = String(b.id || ''), m = await one(env, id), all = (await S.list('classes')).map(c => c.id), classes = (Array.isArray(b.classes) ? b.classes : []).map(String).filter(c => all.includes(c));
-  if (classes.length) { if (!b.pk || !Array.isArray(b.pk.scenes) || !b.pk.scenes.length) throw new Fault(400, 'The film is empty.'); const clips = [], R = m.how === 'video' ? await reelsOf(env, id) : []; if (m.how === 'video') for (const s of m.scenes) { const r = R.filter(x => x.scene === s.id && x.state === 'ready').pop(); if (!r) throw new Fault(409, 'Some scenes have no video yet. Make them first, or take those scenes out.'); clips.push({ id: r.id, parts: r.parts, mime: r.mime, lines: s.lines.map(l => ({ who: (m.cast[l.who] || {}).name || '', en: l.en, zh: l.zh })) }); }
-    m.pub = { at: Date.now(), how: m.how, title: m.title, titleZh: m.titleZh, pk: b.pk, clips }; }
+  if (classes.length) { if (!b.pk || !Array.isArray(b.pk.scenes) || !b.pk.scenes.length) throw new Fault(400, 'The film is empty.'); let film = {}; const R = m.how === 'video' ? await reelsOf(env, id) : []; if (m.how === 'video') film = globalThis.BQ.movie.reel(m, s => { const r = R.filter(x => x.scene === s.id && x.state === 'ready').pop(); if (!r) throw new Fault(409, 'Some scenes have no video yet. Make them first, or take those scenes out.'); return r; });
+    m.pub = { at: Date.now(), how: m.how, title: m.title, titleZh: m.titleZh, pk: b.pk, music: film.music || '', clips: film.clips || [] }; }
   m.classes = classes; await S.set('movies/' + id, m); await S.stamp(); return { classes, pub: m.pub ? m.pub.at : 0 };
 }
 /* an ordinary save never changes who may watch */
