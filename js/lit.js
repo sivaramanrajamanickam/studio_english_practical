@@ -7,12 +7,14 @@ const charsOf = b => Object.fromEntries(Object.entries(b.cast).map(([id, d]) => 
 const idOf = (b, n) => `lit-${b.id}-${n}`;
 /* who says “I” in a chapter: a book may pass the story on (tellers: { first chapter: who }) */
 const teller = (b, n) => { const k = Object.keys(b.tellers || {}).map(Number).filter(x => x <= n); return k.length ? b.tellers[Math.max(...k)] : b.narrator; };
+/* a book made of stories from different years (dated: { first chapter: year }) */
+const dated = (b, n) => { const k = Object.keys(b.dated || {}).map(Number).filter(x => x <= n); return k.length ? b.dated[Math.max(...k)] : b.year; };
 function chapter(b, n) {
   const c = b.chapters.find(x => x.n === n); if (!c) return null; const ch = charsOf(b), G = new K.Graph({}, id => ch[id]);
   const sc = Object.assign({}, c, { scenes: c.scenes.map(s => Object.assign({}, s, { lines: s.lines.map(([who, en, zh, x]) => Object.assign({ who, en, zh, kind: who ? 'speech' : 'narration' }, who ? { pose: (s.cast.find(c => c[0] === who) || [])[1] } : {}, typeof x === 'string' ? { kind: x } : x || {})) })) });
   K.fromScript(G, sc, { by: 'studio' }); K.complete(G); K.complete(G, ['clip']); G.all('panel').forEach(p => { p.d.cut = 'long'; K.refresh(G, p.id); });
   const p = K.pack(G, { form: 0, week: 0, title: c.title, battle: false }, ch), star = id => ({ id, look: b.cast[id].look }), nr = b.cast[teller(b, n)];
-  p.scenes.forEach((s, i) => { const o = c.scenes[i]; s.loc = o.loc; if (o.note) s.note = o.note; if (o.clip) s.clip = o.clip;
+  p.scenes.forEach((s, i) => { const o = c.scenes[i]; s.loc = o.loc; if (o.note) s.note = o.note; if (o.clip) s.clip = b.dated ? o.clip.map((x, k) => k === 4 ? `${b.author}, ${dated(b, n)}` : x) : o.clip;
     /* a book keeps its own tone: no school-comic sound words, and nobody looks worried who would only think */
     s.frames.forEach(f => { if (f.k === 'act') f.sfx = f.po[f.who] === 'punch' && o.bang || ''; if (f.k === 'react' && (b.calm || []).includes(f.who) && ['worried', 'sad'].includes(f.ex[f.who])) f.ex[f.who] = 'think'; }); });
   p.lit = { book: b.id, n, theme: b.theme, skin: b.skin, name: b.title, nameZh: b.titleZh, by: `Chapter ${n}: ${c.title}  ${c.titleZh}`, author: b.author, authorZh: b.authorZh, writer: b.writer, think: b.think, stars: b.stars.map(star), open: b.open, close: b.close, narr: nr ? { name: nr.name, zh: nr.zh, look: nr.look, voice: nr.voice } : null };
