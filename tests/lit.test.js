@@ -64,6 +64,11 @@ test('Quality rules for Gemini: a hand-written model, no shorter scenes, small t
   const n1 = BQ.core.clone(c); n1.scenes[0].note = ['words', 'A', '一诺千金', 'People say 一诺千金.', '“一诺千金”。']; A.equal(W.apply(n1, { fixes: [{ at: '1.n', en: 'People say 言而有信 too.', zh: '“言而有信”。' }] }, true).c.scenes[0].note[2], '言而有信');
   A.deepEqual(W.readJSON('[{"title":"a\nb"},{"title":"c"},]').scenes.map(s => s.title), ['a b', 'c']); A.ok(long);
 });
+test('a book can change its narrator, and shows the writer only the people of the chapter', () => {
+  const b = BQ.lit.BOOKS.find(b => b.id === 'blue-cross'), W = BQ.lit.write, P = n => { const was = b.chapters; b.chapters = []; const t = W.prompt(b, n, '', { at: 0, done: [] }); b.chapters = was; return t; };
+  A.deepEqual([1, 4, 5, 8, 9, 11, 12].map(n => BQ.lit.teller(b, n)), ['valentin', 'valentin', 'gent', 'gent', 'flam', 'flam', 'old']); A.match(P(1), /The narrator is Aristide Valentin/); A.match(P(5), /The narrator is Flambeau/); A.doesNotMatch(P(5), /\nvalentin:/); A.doesNotMatch(P(9), /\npostman:/); A.match(P(10), /\npostman:/);
+  for (const [id, [x, y]] of Object.entries(b.only)) A.ok(b.cast[id] && x <= y, id); for (const n in b.beats) { A.ok(b.only[BQ.lit.teller(b, +n)][0] <= n && b.only[BQ.lit.teller(b, +n)][1] >= n, 'the narrator of ' + n); b.beats[n].forEach(t => A.ok(b.places.includes(/^[\w-]+/.exec(t)[0]), t.slice(0, 40))); }
+});
 require('../js/litedit.js');
 test('the teacher can correct every text of a chapter by hand', () => {
   const E = BQ.lit.edit, b = BQ.lit.BOOKS.find(b => b.id === 'king-arthur'), c = b.chapters.find(c => c.n === 1), F = E.form(b, c), P = F.flatMap(([, R]) => R.flatMap(r => r.cells.map(k => k[0])));

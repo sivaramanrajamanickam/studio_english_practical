@@ -5,11 +5,13 @@
 const BQ = g.BQ, K = BQ.core, A = BQ.art, BOOKS = [];
 const charsOf = b => Object.fromEntries(Object.entries(b.cast).map(([id, d]) => ['ch:' + id, { id: 'ch:' + id, type: 'char', v: 1, st: 'approved', deps: [], d }]));
 const idOf = (b, n) => `lit-${b.id}-${n}`;
+/* who says “I” in a chapter: a book may pass the story on (tellers: { first chapter: who }) */
+const teller = (b, n) => { const k = Object.keys(b.tellers || {}).map(Number).filter(x => x <= n); return k.length ? b.tellers[Math.max(...k)] : b.narrator; };
 function chapter(b, n) {
   const c = b.chapters.find(x => x.n === n); if (!c) return null; const ch = charsOf(b), G = new K.Graph({}, id => ch[id]);
   const sc = Object.assign({}, c, { scenes: c.scenes.map(s => Object.assign({}, s, { lines: s.lines.map(([who, en, zh, x]) => Object.assign({ who, en, zh, kind: who ? 'speech' : 'narration' }, who ? { pose: (s.cast.find(c => c[0] === who) || [])[1] } : {}, typeof x === 'string' ? { kind: x } : x || {})) })) });
   K.fromScript(G, sc, { by: 'studio' }); K.complete(G); K.complete(G, ['clip']); G.all('panel').forEach(p => { p.d.cut = 'long'; K.refresh(G, p.id); });
-  const p = K.pack(G, { form: 0, week: 0, title: c.title, battle: false }, ch), star = id => ({ id, look: b.cast[id].look }), nr = b.cast[b.narrator];
+  const p = K.pack(G, { form: 0, week: 0, title: c.title, battle: false }, ch), star = id => ({ id, look: b.cast[id].look }), nr = b.cast[teller(b, n)];
   p.scenes.forEach((s, i) => { const o = c.scenes[i]; s.loc = o.loc; if (o.note) s.note = o.note; if (o.clip) s.clip = o.clip;
     /* a book keeps its own tone: no school-comic sound words, and nobody looks worried who would only think */
     s.frames.forEach(f => { if (f.k === 'act') f.sfx = f.po[f.who] === 'punch' && o.bang || ''; if (f.k === 'react' && (b.calm || []).includes(f.who) && ['worried', 'sad'].includes(f.ex[f.who])) f.ex[f.who] = 'think'; }); });
@@ -21,7 +23,7 @@ const looks = b => Object.fromEntries(b.cover.cast.map(c => [c[0], { look: b.cas
 /* the library card of an opened chapter: form 0 and lit mean "every form" */
 const card = (b, n, v) => { const c = b.chapters.find(x => x.n === n); return { id: idOf(b, n), title: `${b.title}, Chapter ${n}: ${c.title}`, titleZh: `${b.titleZh} 第${n}章：${c.titleZh}`, form: 0, week: 0, lesson: '', at: Date.now(), v, battle: false, cover: cover(b), lit: { book: b.id, n, name: b.title, nameZh: b.titleZh, author: b.author, theme: b.theme, looks: looks(b) }, h: K.hash(c) }; };
 const picture = (cv, lt, x) => A.as(lt.theme, () => A.svg(A.scene(cv, lt.looks), null, x));
-BQ.lit = { BOOKS, add: b => BOOKS.push(b), chapter, card, picture, idOf, cover, looks };
+BQ.lit = { BOOKS, teller, add: b => BOOKS.push(b), chapter, card, picture, idOf, cover, looks };
 
 /* ---------- the studio page ---------- */
 const app = BQ.app; if (!app) return; const { S, D, act, btn, toast, ask, tag } = app, h = A.esc, L = [[2, 'Read the picture book'], [3, 'Listen to the narrator'], [4, 'Comic'], [5, 'Animated comic'], [6, 'Animation']];
