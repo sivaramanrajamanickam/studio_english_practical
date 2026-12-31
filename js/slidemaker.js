@@ -48,6 +48,7 @@ Rules:
 - The "min" values add up to exactly ${o.mins}. Give the most time to story, reading, quiz and talk.
 - Every pair is [English, natural Simplified Chinese with the same meaning]. Explain grammar in Mandarin where Mandarin works differently.
 - Every slide has a "note": one or two sentences that tell the teacher what to do.
+- The slides stand alone. Never write "Scene 3" or "line 4" in a question or note: write "Listen to the conversation" or "Read the text again". Every question is answered by the words on these slides.
 - Pupils stay in their seats. They answer with fingers, hands or arms and never come to the board.
 - Everything is about this lesson. The words come back in the story, the quiz and the talk. Every question can be answered from the slides.
 - Write original text. Do not copy a textbook. State real facts only if you are sure of them.
