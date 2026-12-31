@@ -1,3 +1,5 @@
 #paper{display:none}
 @media print{@page{size:A4 landscape;margin:0}html,body{height:auto;overflow:visible;background:#fff;color:#1a0f22}#screen{display:none}#paper{display:block}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pg{width:297mm;height:209mm;page-break-after:always;overflow:hidden;position:relative}.pg:last-child{page-break-after:auto}.cd{display:grid;place-items:center;background:var(--c);color:#fff;font:400 190mm/1 Bangers,Impact,sans-serif}
 .gd{padding:9mm 12mm;font:10pt/1.36 "Trebuchet MS","Microsoft YaHei","WenQuanYi Zen Hei",sans-serif}.gd h1{font-size:21pt;line-height:1.1;margin-bottom:2mm}.gd .cols{columns:2;column-gap:10mm}.gd h2{font-size:12.5pt;margin:3mm 0 1mm;color:#a3142e;break-after:avoid}.gd ul,.gd ol{padding-left:5mm}.gd li{margin-bottom:.8mm}.gd table{border-collapse:collapse;width:100%}.gd td{border-bottom:.2mm solid #cbbfd6;padding:.6mm 1mm;vertical-align:top}.gd td:first-child{white-space:nowrap;font-weight:700}}
+
+.wl{columns:4;margin-top:6mm}.wl p{margin:0 0 2.6mm;font-size:13pt;break-inside:avoid}

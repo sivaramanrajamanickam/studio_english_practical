@@ -86,7 +86,7 @@ const STEPS = [
 { k: 'moves', id: 'moves', music: 'fun', sec: 28, en: 'Learn the moves', zh: '先学动作', pick: [2, 3, 4, 7], tip: 'Everybody stands. Press Next for each move and do it with them, four times each.' },
   { k: 'song', id: 'song', sec: 82, en: 'Wave the Fan!', zh: '扇一扇！', tip: 'Everybody sings and moves. The song charges Monkey’s power for the battle. Press Next to end it early.' },
 
-  act(4, 'The Ultimate Battle', '终极决战', 'Every right answer is a hit!', '答对一题，就打中一拳！', 8, 'battle'),
+  act(4, 'The Ultimate Battle', '终极决战', 'More right answers: Monkey strikes. More wrong answers: the Bull strikes!', '答对的队多，悟空出招；答错的队多，牛魔王出招！', 8, 'battle'),
   { k: 'video', id: 'v2', src: 'v2', music: 'battle', sec: 20, over: [[B, 'You broke my family, little brother. Now you will never pass!', '小兄弟，你拆散了我的家。现在，你休想过去！', 'huge, deep, slow menace'], [M, 'We were brothers once. Please, let us pass.', '我们曾经是兄弟。请让我们过去吧。', 'brave, sad'], [B, 'NO!', '休想！', 'giant roar']] },
   b('f1', 'Form 1', 'Opposites', '反义词', 'The opposite of WEAK is…', 'weak 的反义词是……', ['small', 'strong', 'slow', 'soft'], 1, 'weak 弱 ↔ strong 强', ''),
   b('f2', 'Form 1', 'Present continuous', '现在进行时', '“Look! The Bull ____!”', '看！牛魔王正冲过来！', ['is coming', 'are coming', 'coming', 'come'], 0, 'Now: is + coming.', '正在发生：is + 动词 -ing。'),
@@ -97,12 +97,17 @@ const STEPS = [
   b('f6', 'Forms 2 and 3', 'For or since', 'for 还是 since', '“We have walked ____ ten years.”', '我们已经走了十年。', ['for', 'since', 'ago', 'from'], 0, 'for + how long. since + when it began.', 'for 加一段时间；since 加起点。'),
   b('f7', 'Form 2', 'Passive voice', '被动语态', '“The village ____ by the fire last night.”', '昨晚，村子被大火烧毁了。', ['burning', 'burn', 'is burn', 'was burnt'], 3, 'The village did nothing: was + burnt.', '被动：was + 过去分词。'),
   b('f8', 'Form 3', 'Adverbs of manner', '方式副词', '“Monkey fought ____.”', '悟空勇敢地战斗。', ['brave', 'bravely', 'bravery', 'braver'], 1, 'How did he fight? brave + ly = bravely.', '修饰动词用副词：bravely。'),
+  { k: 'result', id: 'res', img: 'arena', music: 'charge', sec: 14, tip: 'The leader of the battle needs fewer words in the last test.' },
   say('s6', 'tired', 'sad', [
     [M, 'My arms are heavy. My staff is heavy. He is so strong.', '我的手臂好重，金箍棒也好重。他太强了。', 'exhausted, breathing hard, whispering to himself'],
     [T, 'Wukong! Look behind you. You are not alone.', '悟空！看看你身后。你不是一个人。', 'calling out, full of trust'],
-    [M, 'Two hundred friends! Then lend me your voice, all of you!', '两百位朋友！那就把你们的声音借给我！', 'hope rising to a heroic shout']]),
-  { k: 'shout', id: 'sh2', img: 'tired', music: 'charge', sec: 45, en: 'Grow, golden staff, grow!', zh: '金箍棒，变大！', lead: 'Everybody stand up! Your voices are his power!', leadZh: '全体起立！你们的声音就是他的力量！', win: 'ult', tip: 'All squads stand. Count 3, 2, 1. When the bar is full, the ultimate attack starts by itself.' },
-  { k: 'video', id: 'v4', src: 'v4', music: 'boss', sec: 16, ko: 1, over: [[M, 'TAKE THIS! GREAT SAGE, EQUAL TO HEAVEN!', '接招！齐天大圣在此！', 'epic heroic battle shout']] },
+    [M, 'Two hundred friends! Then lend me your words, all of you!', '两百位朋友！那就把你们记住的单词借给我！', 'hope rising to a heroic shout']]),
+  { k: 'recall', id: 'recall', img: 's6_2', music: 'charge', sec: 100, en: 'Word power!', zh: '单词之力！', lead: 'Say an English word from our story. Every new word is power for his staff!', leadZh: '说出故事里的一个英文单词。每个新单词，都给金箍棒加一份力量！', tip: 'Set the number of words and the time, then press Start. Point at one squad after another: one pupil, one word, no word twice. Press +1 (or Space) for every good word. The leader of the battle needs fewer words.' },
+  { k: 'branch', id: 'last', on: 'win', sec: 20, ways: [[  { k: 'video', id: 'v4', src: 'v4', music: 'boss', sec: 16, ko: 1, over: [[M, 'TAKE THIS! GREAT SAGE, EQUAL TO HEAVEN!', '接招！齐天大圣在此！', 'epic heroic battle shout']] }],
+    [say('lo', 'lo_0', 'sad', [
+      [B, 'IS THAT ALL, MONKEY?', '猴子，你就这点本事吗？', 'giant monster roar, laughing, clear words'],
+      [M, 'I have no more strength. But I do not want to fight you, brother.', '我没有力气了。可是大哥，我不想和你打。', 'exhausted, honest, sad'],
+      [N, 'The Bull lifted his hoof. And then, somebody ran between them.', '牛魔王抬起了蹄子。就在这时，有人冲到了他们中间。', 'tense, then surprised']], { lost: 1 })]] },
 
   act(5, 'The Legendary Ending', '传奇结局', 'One fire is out. One is still burning.', '一场火灭了，还有一场在心里。', 4, 'warm'),
   say('s7', 'beg', 'sad', [
@@ -126,6 +131,8 @@ const STEPS = [
     [M, 'BAJIE! NO!', '八戒！不要！', 'screaming in the distance']]) },
   { k: 'end', id: 'end', img: 'poster', music: 'theme', sec: 10, en: 'Quest complete', zh: '任务完成', sub: 'Keep your word. Be kind. Speak bravely.', subZh: '说话算数，心怀善意，勇敢开口。' }
 ];
+/* words of the story for the last test: for the teacher, and shown when the time is over */
+const WORDS = [['fire', '火'], ['mountain', '山'], ['fan', '扇子'], ['princess', '公主'], ['monkey', '猴子'], ['road', '路'], ['river', '河'], ['rock', '岩石'], ['autumn', '秋天'], ['hot', '热'], ['borrow', '借'], ['visitor', '客人'], ['gate', '大门'], ['son', '儿子'], ['husband', '丈夫'], ['wife', '妻子'], ['brother', '兄弟'], ['family', '家'], ['safe', '平安'], ['island', '岛'], ['bowl', '碗'], ['table', '桌子'], ['answer', '回答'], ['strong', '强'], ['weak', '弱'], ['furious', '愤怒'], ['sorry', '对不起'], ['letter', '信'], ['trick', '计谋'], ['voice', '声音'], ['stomach', '肚子'], ['dance', '跳舞'], ['wind', '风'], ['demon', '妖怪'], ['fight', '战斗'], ['bravely', '勇敢地'], ['dangerous', '危险'], ['village', '村子'], ['heavy', '重'], ['friend', '朋友']];
 /* questions kept back for a tie, or when there is time left */
 const SPARE = [
   q('x9', 'Form 3', 'Already or yet', 'already 还是 yet', '“Monkey has ____ found the fan. It is in his hand!”', '悟空已经找到扇子了，就在他手里！', ['yet', 'already', 'ago', 'ever'], 1, 'already = before now. yet comes at the end of “not” sentences and questions.', 'already 表示“已经”；yet 多用在否定句和疑问句句末。'),
@@ -141,5 +148,5 @@ const T0 = 7.5, BAR2 = 3.75, SONG = [['March, march, march to the west!', '', 0]
 /* where a face is in a picture, from 0 to 1, so that the camera can go to whoever speaks */
 const FACES = { road: { wukong: [.36, .45], tang: [.6, .2], bajie: [.7, .44], sandy: [.82, .3] }, rock: { wukong: [.28, .2], narr: [.72, .42] }, gate: { wukong: [.28, .38], fanlady: [.7, .28] }, mother: { fanlady: [.37, .27], narr: [.6, .6] }, sorry: { wukong: [.41, .45], fanlady: [.66, .22] }, tea: { wukong: [.34, .35], fanlady: [.67, .4] }, bullcome: { bull: [.62, .3], wukong: [.29, .48] }, tired: { wukong: [.51, .25], tang: [.22, .55] }, beg: { fanlady: [.55, .28], bull: [.74, .32], wukong: [.25, .22] }, back: { wukong: [.42, .42], fanlady: [.61, .3], narr: [.82, .45] }, corn: { bajie: [.39, .36], sandy: [.66, .22], wukong: [.84, .22] } };
 const HOST = { win: ['Correct!', 'Well done!', 'Brilliant!'], hello: ['Welcome to the Flaming Mountain! Squads, are you ready?', '欢迎来到火焰山！各队准备好了吗？'], show: ['Three, two, one, show!', '三、二、一，举牌！'], ult: ['Ultimate attack!', '必杀技！'], champ: ['And the champions are…', '冠军就是……'] };
-g.QUEST = { SONG, MOVES, FACES, title: 'The Flaming Mountain', titleZh: '火焰山大冒险', CAST, SQUADS, STEPS, SPARE, HOST };
+g.QUEST = { SONG, MOVES, FACES, title: 'The Flaming Mountain', titleZh: '火焰山大冒险', CAST, SQUADS, STEPS, SPARE, HOST, WORDS };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
