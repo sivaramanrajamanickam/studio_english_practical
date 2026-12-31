@@ -3,7 +3,7 @@
    Teacher: signed cookie after the password. Pupils: only /class/<code>, which can read one class and change nothing. */
 import '../js/core.js';
 import '../js/ai.js';
-import { callProvider, listModels, PROVIDERS } from './providers.js';
+import { callProvider, listModels, PROVIDERS, startHalf, readHalf } from './providers.js';
 import { mcp, lesson } from './mcp.js';
 import { planner } from './planner.js';
 import { backup } from './backup.js';
@@ -90,10 +90,20 @@ export async function ask(env, q) { // {task, prompt, system, json, images, proj
   const S = db(env), p = await provider(env); if (!p) throw new Fault(409, 'No AI key is connected yet. Add one in Usage and limits.', 'no_key'); if (!q.prompt || String(q.prompt).length > 400000) throw new Fault(400, 'The request was empty or too long.');
   const set = (await S.get('settings/studio') || { d: {} }).d, path = 'usage/' + month(), task = String(q.task || 'other').replace(/[^\w-]/g, '').slice(0, 30), project = q.project ? String(q.project).slice(0, 80) : '';
   // the request and a careful guess of its price are counted before it is sent, so two at once cannot slip past a limit
-  if (q.best && p.name === 'gemini') p.model = AI.PRO; const guess = AI.textGuess(p.model, String(q.prompt).length + String(q.system || '').length, task) + (q.images || []).length * .002;
+  if (q.best && p.name === 'gemini') p.model = AI.PRO; const half = !!q.half && p.name === 'gemini' && !(q.images || []).length, guess = AI.textGuess(p.model, String(q.prompt).length + String(q.system || '').length, task, half) + (q.images || []).length * .002;
   let use; for (let i = 0; ; i++) { const u = await S.get(path) || { d: {}, rev: 0 }, g = AI.gate(set, u.d, guess); if (!g.ok) throw new Fault(429, g.why, 'limit'); const text = AI.spent(u.d).text; use = AI.count(u.d, project, task, 0, 0, day()); use.text = text + guess; if (u.rev ? await S.swap(path, use, u.rev) : await S.set(path, use).then(() => true)) break; if (i > 4) throw new Fault(409, 'The studio is busy. Try again.'); }
-  const settle = async (tokens, real) => { try { for (let i = 0; i < 6; i++) { const u = await S.get(path); u.d.tokens = (u.d.tokens || 0) + tokens; u.d.text = Math.max(0, Math.round((u.d.text - guess + real) * 1e6) / 1e6); if (await S.swap(path, u.d, u.rev)) { use = u.d; break; } } } catch (e) { console.warn(e.message); } };
+  const settle = async (tokens, real) => { use = await settled(S, path, guess, tokens, real) || use; };
+  if (half) { let id; try { id = await startHalf(p, q, env); } catch (e) { if (!e.maybe) await settle(0, 0); throw e; } await env.DB.prepare("DELETE FROM docs WHERE coll = 'meta' AND path LIKE 'meta/job-%' AND at < ?").bind(Date.now() - 2 * 864e5).run(); await env.DB.prepare('INSERT INTO docs (path, coll, data, rev, at) VALUES (?, ?, ?, 1, ?)').bind('meta/job-' + id, 'meta', JSON.stringify({ path, guess, model: p.model }), Date.now()).run(); return { job: id, usage: use }; }
   let r; try { r = await callProvider(p, q, env); } catch (e) { if (['provider', 'credit', 'place'].includes(e.code) && !e.maybe) await settle(0, 0); throw e; } await settle(r.tokens, AI.textCost(p.model, r.inn, r.out)); return { text: r.text, cut: r.cut, usage: use, tokens: r.tokens };
+}
+/* the careful guess on the meter becomes the real price */
+async function settled(S, path, guess, tokens, real) { try { for (let i = 0; i < 6; i++) { const u = await S.get(path); u.d.tokens = (u.d.tokens || 0) + tokens; u.d.text = Math.max(0, Math.round((u.d.text - guess + real) * 1e6) / 1e6); if (await S.swap(path, u.d, u.rev)) return u.d; } } catch (e) { console.warn(e.message); } return null; }
+/* The answer of a half-price request. { wait } while Google works. The price is settled once, by whoever takes the note of the job away. */
+async function job(env, b) {
+  const S = db(env), id = String(b.id || ''), key = 'meta/job-' + id, p = await provider(env), j = /^[\w-]{8,240}$/.test(id) && await S.get(key); if (!p || !j) throw new Fault(404, 'This request is not known any more.', 'gone');
+  const end = async (tokens, real) => { const d = await env.DB.prepare('DELETE FROM docs WHERE path = ?').bind(key).run(); return d.meta.changes === 1 && await settled(S, j.d.path, j.d.guess, tokens, real) || (await S.get(j.d.path) || { d: {} }).d; };
+  let r; try { r = await readHalf(p, id, env); } catch (e) { if (e.maybe || e.http || e.code === 'place') return { wait: true }; await end(0, 0); throw e; } if (!r) return { wait: true };
+  return { text: r.text, cut: r.cut, tokens: r.tokens, usage: await end(r.tokens, AI.textCost(j.d.model, r.inn, r.out, true)) };
 }
 
 /* ---------- routes ---------- */
@@ -138,7 +148,7 @@ async function route(req, env, ctx) {
     if (p === '/api/speech') return speech(env, b); if (p === '/api/tune') return tune(env, b);
     if (p === '/api/movie/connect') return json(await connect(env, b)); if (p === '/api/movie/clip') return json(await makeReel(env, b)); if (p === '/api/movie/own') return json(await ownReel(env, b)); if (p === '/api/movie/save') return json(await saveReel(env, b)); if (p === '/api/movie/allow') return json(await allow(env, b));
     if (p === '/api/film') return json(await makeFilm(env, b)); if (p === '/api/film/own') return json(await ownFilm(env, b)); if (p === '/api/film/set') return json(await setFilm(env, b));
-    if (p === '/api/ai') return json(await ask(env, b)); if (p === '/api/provider') return json({ provider: await setProvider(env, b) }); if (p === '/api/provider/remove') { await S.del('meta/provider'); return json({ provider: null }); } if (p === '/api/models') { const k = await provider(env); if (!k) throw new Fault(409, 'Add a key first.'); return json({ models: await listModels(k, env) }); }
+    if (p === '/api/ai') return json(await ask(env, b)); if (p === '/api/ai/job') return json(await job(env, b)); if (p === '/api/provider') return json({ provider: await setProvider(env, b) }); if (p === '/api/provider/remove') { await S.del('meta/provider'); return json({ provider: null }); } if (p === '/api/models') { const k = await provider(env); if (!k) throw new Fault(409, 'Add a key first.'); return json({ models: await listModels(k, env) }); }
     if (p === '/api/drive') { if (b.off) { await S.del('meta/drive'); return json({ ok: true }); } const t = b64(crypto.getRandomValues(new Uint8Array(32))); await S.set('meta/drive', { h: await sha(t) }); return json({ url: `${u.origin}/backup/${t}` }); }
     if (p === '/api/claude') { if (b.off) { await S.del('meta/mcp'); return json({ ok: true }); } const t = b64(crypto.getRandomValues(new Uint8Array(32))); await env.DB.prepare('INSERT INTO docs (path, coll, data, rev, at) VALUES (?1, ?2, ?3, 1, ?4) ON CONFLICT(path) DO UPDATE SET data = ?3, at = ?4').bind('meta/mcp', 'meta', JSON.stringify({ h: await sha(t) }), Date.now()).run(); return json({ url: `${u.origin}/mcp/${t}` }); } }
   if (M === 'GET' && !p.startsWith('/api/')) return page(req, env, p === '/' ? '/index.html' : p === '/points' ? '/points.html' : p);
