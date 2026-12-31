@@ -4,7 +4,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}[hidden]{display:none!
 #stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;background:#0c0714}
 #cam,#arena,#vid,#fx,#ui,#flash,#dim{position:absolute;inset:0;width:100%;height:100%}
 #cam img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .7s;transform-origin:50% 50%;will-change:transform,opacity}#cam img.on{opacity:1}
-#vid{object-fit:cover;background:#000}#dim{background:radial-gradient(#0c0714b8,#0c0714ee);opacity:0;transition:opacity .5s}#dim.on{opacity:1}#flash{background:#fff;opacity:0;pointer-events:none}#flash.go{animation:fl .55s}@keyframes fl{0%{opacity:.5}to{opacity:0}}
+#vid{object-fit:cover;background:#000}#dim{background:radial-gradient(#0c071485,#0c0714c4);opacity:0;transition:opacity .5s}#dim.on{opacity:1}#flash{background:#fff;opacity:0;pointer-events:none}#flash.go{animation:fl .55s}@keyframes fl{0%{opacity:.5}to{opacity:0}}
 #stage.shake>#cam,#stage.shake>#arena,#stage.shake>#vid{animation:sh .5s}@keyframes sh{15%{transform:translate(-22px,14px) rotate(-.6deg)}30%{transform:translate(20px,-16px)}45%{transform:translate(-14px,-10px) rotate(.4deg)}60%{transform:translate(12px,8px)}80%{transform:translate(-5px,3px)}}
 .bar{position:absolute;left:0;right:0;height:84px;background:#000;transition:transform .6s;z-index:3}.bar.t{top:0;transform:translateY(-100%)}.bar.b{bottom:0;transform:translateY(100%)}#stage.cine .bar{transform:none}
 #ui{z-index:4;pointer-events:none}#ui button,#ui input{pointer-events:auto}
@@ -44,3 +44,4 @@ body.touch #stage{top:calc(50% - 28px)}
 @media(max-height:560px),(max-width:640px){#load .in{gap:10px}#load h1{font-size:44px}#load .brush{font-size:32px}#load button{min-width:240px;font-size:20px}#load .tx{font-size:16px}}
 body.touch #ctl [data-a=win]{display:none}
 #screen{position:fixed;inset:0;overflow:hidden}#fx{pointer-events:none}
+#cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .35s;transform-origin:50% 50%;will-change:transform}#cam video.on{opacity:1}#cam video:not(.on){transition:none}
