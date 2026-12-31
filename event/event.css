@@ -39,3 +39,8 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}[hidden]{display:none!
 #load{position:fixed;inset:0;display:grid;place-items:center;background:#0c0714;z-index:40;font-size:30px;text-align:center}
 
 #load .in{display:grid;gap:18px;justify-items:center;padding:30px}#load h1{font-size:76px;line-height:1;font-weight:400;margin:0}#load .brush{font-size:52px;color:#ffd84d;margin:0}#load button{background:#3a2b52;color:#fff;border-radius:12px;padding:14px 28px;min-width:420px}#load button.go{background:#d92149;font-weight:700}#load .tx{font-size:20px;max-width:640px;line-height:1.4}.cut{z-index:9}
+body.touch #ctl{left:0;right:0;transform:none;border-radius:0;padding:6px 8px;gap:8px;background:#1a1026cc}body.touch #ctl button{min-height:44px;flex:none;touch-action:manipulation}body.touch #ctl .go{min-width:130px}#ctl [data-hold]{user-select:none;-webkit-user-select:none;touch-action:none}
+body.touch #stage{top:calc(50% - 28px)}
+@media(max-height:560px),(max-width:640px){#load .in{gap:10px}#load h1{font-size:44px}#load .brush{font-size:32px}#load button{min-width:240px;font-size:20px}#load .tx{font-size:16px}}
+body.touch #ctl [data-a=win]{display:none}
+#screen{position:fixed;inset:0;overflow:hidden}#fx{pointer-events:none}
