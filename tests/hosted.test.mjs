@@ -145,3 +145,9 @@ test('one ringgit maximum covers writing, voices, music and video', async () => 
 test('a cut-off answer keeps its guess on the meter, and checks think only a little', async () => {
   const text = async () => (await call('/api/list?c=usage')).d.docs[0].d.text, a = await text(); mode.slow = 1; const x = await call('/api/ai', { d: { prompt: 'Check this now', task: 'check' } }); assert.equal(x.d.code, 'slow'); assert.ok(await text() > a + .02); assert.deepEqual(seen.at(-1).think, { includeThoughts: true, thinkingLevel: 'low' }); await call('/api/ai', { d: { prompt: 'x', task: 'script' } }); assert.deepEqual(seen.at(-1).think, { includeThoughts: true });
 });
+test('half price: started, fetched later, counted once at half, and free when Google is full', async () => {
+  const text = async () => (await call('/api/list?c=usage')).d.docs[0].d.text, job = id => call('/api/ai/job', { d: { id } }), q = { prompt: 'x', task: 'test', half: true }, a = await text();
+  const s = (await call('/api/ai', { d: q })).d; assert.ok(s.job && !s.text); assert.ok(await text() > a, 'the guess is on the meter'); assert.equal((await job(s.job)).d.wait, true); const r = await Promise.all([job(s.job), job(s.job)]), ok = r.find(x => x.d.text); assert.equal(JSON.parse(ok.d.text).ok, true); assert.equal(seen.at(-1).half.background, true);
+  assert.ok(Math.abs(await text() - a - (234 * 1.5 + 1000 * 7.5) / 2e6) < 2e-6, 'settled once, at half'); assert.equal((await job(s.job)).d.code, 'gone'); assert.equal((await job('../../x')).s, 404); assert.equal((await call('/api/ai/job', { anon: 1, d: { id: s.job } })).s, 401);
+  mode.full = 1; const b = await text(), f = (await call('/api/ai', { d: q })).d; await job(f.job); assert.equal((await job(f.job)).d.code, 'busy'); assert.ok(Math.abs(await text() - b) < 2e-6, 'nothing is charged');
+});
