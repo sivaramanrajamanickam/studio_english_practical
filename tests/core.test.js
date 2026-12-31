@@ -187,3 +187,4 @@ test('approved work waits for its week and for the points of the class', () => {
 test('the reference list covers every form and every book of the Literature section', () => {
   require('../js/units.js'); require('../js/refs.js'); const L = BQ.refs(); [0, 1].forEach(i => A.deepEqual(L[i].L.map(x => x.form), [1, 2, 3, 4, 5])); const ids = L[3].L.map(x => x.id), fs = require('fs'), dir = __dirname + '/../js/books/'; fs.readdirSync(dir).forEach(f => { const id = /\bid: '([a-z-]+)'/.exec(fs.readFileSync(dir + f, 'utf8'))[1]; A.ok(ids.includes(id), id); }); A.ok(L.every(q => q.L.every(x => x.name && x.keep && !/undefined|NaN/.test(x.keep))));
 });
+test('an agent is called by name, never by id', () => { const r = BQ.auto.called({ who: 'q3', en: 'Q3 smiled at Agent Q1. Agency Q won.' }); A.deepEqual(r, { who: 'q3', en: 'Mei smiled at Agent Jun. Agency Q won.' }); });
