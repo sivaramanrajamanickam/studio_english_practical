@@ -9,7 +9,7 @@ One offline HTML file for about 200 pupils (Forms 1 to 3), ten squads, one teach
 
 The media (pictures, clips, voices, music, fonts) are not in this repository. They are in the project files, `anime-quest/media`. Voices are found by "speaker|exact English line" in `voices.json`: a changed line has no voice until a new one is recorded, and is then shown long enough to read.
 
-Moving scenes: `a_<name>` is a painting, `l_<name>.mp4` is its silent loop (4 s forward and back), shown on top of it. A painting must not go in without its loop.
+Moving scenes: `a_<name>` is a painting, `l_<name>.mp4` is its silent loop (always forward, its last half second melts into the start), shown on top of it. A painting must not go in without its loop.
 
 Rules for Gemini when it animates a painting (learnt on 2027-01-01):
 - Send the painting as the first frame; ask for one shot, a still camera, and nobody leaving the picture.
